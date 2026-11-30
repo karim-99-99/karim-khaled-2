@@ -199,11 +199,11 @@ export default function Home() {
           <li>
             <div className="t-name">
               {allDone
-                ? "خلّصت مهام اليوم 🎉"
+                ? "أتممت مهام اليوم 🎉"
                 : !dailyTasks.length && nextWhenLabel
-                  ? `لا مهام الآن · هتظهر بعد حصتك الجاية ${nextWhenLabel}`
+                  ? `لا مهام الآن · ستظهر بعد حصتك القادمة ${nextWhenLabel}`
                   : !dailyTasks.length
-                    ? "لا مهام الآن · هتظهر بعد حصتك الجاية"
+                    ? "لا مهام الآن · ستظهر بعد حصتك القادمة"
                     : "لا مهام من هذا النوع الآن"}
             </div>
           </li>

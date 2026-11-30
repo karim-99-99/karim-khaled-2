@@ -446,7 +446,7 @@ export default function TeacherPanel() {
                   <td>
                     {s.status?.is_late ? (
                       s.reminded_recently ? (
-                        <span className="pill p-green">اتبعت ✓</span>
+                        <span className="pill p-green">أُرسل ✓</span>
                       ) : (
                         <button
                           type="button"
@@ -464,7 +464,7 @@ export default function TeacherPanel() {
           </table>
         </div>
         {filter === "late" && filtered.length === 0 && (
-          <p className="empty">مفيش متأخرين 👏</p>
+          <p className="empty">لا يوجد متأخرون 👏</p>
         )}
         {filter !== "late" && filtered.length === 0 && (
           <p className="empty">لا طلاب في هذا الفلتر.</p>

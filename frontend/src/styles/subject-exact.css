@@ -13,8 +13,9 @@
 .subject-exact .hero.plain-hero::before,
 .subject-exact .hero.plain-hero::after{content:none;display:none}
 .subject-exact .hero img{
-  display:block;width:100%;height:100%;
-  max-width:420px;max-height:360px;
+  display:block;width:auto;height:auto;
+  max-width:min(100%,420px);max-height:360px;
+  min-width:0;min-height:0;
   object-fit:contain;object-position:center;
   filter:none;opacity:1;
 }
@@ -41,7 +42,8 @@
 .subject-exact .split{display:grid;grid-template-columns:1fr 1.15fr;gap:30px;align-items:stretch;margin-top:18px}
 .subject-exact .split .hero{margin:0;background:none;border:0;box-shadow:none;padding:0;overflow:visible;min-width:0;min-height:360px;height:100%;display:grid;place-items:center}
 .subject-exact .split .hero img{
-  width:100%;height:360px;max-width:420px;max-height:360px;
+  width:auto;height:auto;max-width:min(100%,420px);max-height:360px;
+  min-width:0;min-height:0;
   object-fit:contain;object-position:center;
 }
 .subject-exact .stack{display:flex;flex-direction:column;gap:22px}

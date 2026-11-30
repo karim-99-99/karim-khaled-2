@@ -10,7 +10,8 @@ from rest_framework.test import APIClient
 
 from catalog.models import Subject
 from groups.models import GroupTeacher, StudyGroup
-from scheduling.models import TeacherAvailability
+from scheduling.models import AdminClosedWindow, TeacherAvailability
+from scheduling.weeks import saturday_of
 
 User = get_user_model()
 RIYADH = ZoneInfo("Asia/Riyadh")
@@ -67,13 +68,19 @@ class AvailabilityGuardTests(TestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("مواعيد", str(res.data))
 
-    def test_reject_outside_window(self):
-        TeacherAvailability.objects.create(
+    def _slot(self, start):
+        local = start.astimezone(RIYADH)
+        return TeacherAvailability.objects.create(
             teacher=self.teacher,
-            weekday=6,  # Sunday
+            week_start=saturday_of(local.date()),
+            weekday=local.weekday(),
             start_time=time(16, 0),
             end_time=time(20, 0),
         )
+
+    def test_reject_outside_window(self):
+        start = self._sunday_at(14)
+        self._slot(start)
         self.client.force_authenticate(user=self.admin)
         # Sunday 14:00 Riyadh — outside 16–20
         start = self._sunday_at(14)
@@ -90,17 +97,12 @@ class AvailabilityGuardTests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 400)
-        self.assertIn("مش متاح", str(res.data))
+        self.assertIn("غير متاح", str(res.data))
 
     def test_accept_inside_window(self):
-        TeacherAvailability.objects.create(
-            teacher=self.teacher,
-            weekday=6,
-            start_time=time(16, 0),
-            end_time=time(20, 0),
-        )
-        self.client.force_authenticate(user=self.admin)
         start = self._sunday_at(16)
+        self._slot(start)
+        self.client.force_authenticate(user=self.admin)
         res = self.client.post(
             "/api/sessions/",
             {
@@ -114,3 +116,51 @@ class AvailabilityGuardTests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 201, res.data)
+
+    def test_other_week_does_not_open_this_week(self):
+        start = self._sunday_at(16)
+        slot = self._slot(start)
+        slot.week_start = slot.week_start - timedelta(days=7)
+        slot.save(update_fields=["week_start"])
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post(
+            "/api/sessions/",
+            {
+                "title": "حصة",
+                "subject": self.bio.id,
+                "group": self.g.id,
+                "teacher": self.teacher.id,
+                "start_time": start.isoformat(),
+                "duration_minutes": 120,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("هذا الأسبوع", str(res.data))
+
+    def test_admin_closed_window_blocks_the_class(self):
+        start = self._sunday_at(16)
+        slot = self._slot(start)
+        local = start.astimezone(RIYADH)
+        AdminClosedWindow.objects.create(
+            teacher=self.teacher,
+            week_start=slot.week_start,
+            weekday=local.weekday(),
+            start_time=time(16, 0),
+            end_time=time(18, 0),
+        )
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post(
+            "/api/sessions/",
+            {
+                "title": "حصة",
+                "subject": self.bio.id,
+                "group": self.g.id,
+                "teacher": self.teacher.id,
+                "start_time": start.isoformat(),
+                "duration_minutes": 120,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("مغلق", str(res.data))

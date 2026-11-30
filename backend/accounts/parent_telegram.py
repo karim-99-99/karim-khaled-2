@@ -268,11 +268,11 @@ def send_task_reminder(*, teacher, student, subject, task_titles: list[str]):
         created_at__gte=since,
     ).exists()
     if recent:
-        return {"ok": False, "reason": "cooldown", "detail": "اتبعت ✓ خلال آخر 24 ساعة"}
+        return {"ok": False, "reason": "cooldown", "detail": "أُرسل خلال آخر 24 ساعة"}
 
     titles = task_titles or ["مهام متأخرة"]
     text = (
-        f"{student.full_name} عنده {len(titles)} مهام متأخرة في {subject.name}:\n"
+        f"لدى {student.full_name} {len(titles)} مهام متأخرة في {subject.name}:\n"
         + "\n".join(f"• {t}" for t in titles[:12])
     )
     parents = list(

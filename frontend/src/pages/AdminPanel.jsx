@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import client, { warmApi } from "../api/client";
 import { resolveSubjectKey } from "../theme/subjects";
-import { formatSessionWhen, sessionDisplayTitle, effectiveSessionStatus } from "../utils/sessionDate";
+import { formatSessionWhen, sessionDisplayTitle, effectiveSessionStatus, toDatetimeLocalValue } from "../utils/sessionDate";
 
 function contactLabel(account) {
   return account.email || "—";
@@ -1165,6 +1165,27 @@ function GroupsTab() {
   );
 }
 
+const DAY_OPTIONS = [
+  [5, "السبت"],
+  [6, "الأحد"],
+  [0, "الاثنين"],
+  [1, "الثلاثاء"],
+  [2, "الأربعاء"],
+  [3, "الخميس"],
+  [4, "الجمعة"],
+];
+
+function saturdayKey(isoLocal) {
+  if (!isoLocal) return "";
+  const [datePart] = String(isoLocal).split("T");
+  const [y, m, d] = datePart.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  const delta = (utc.getUTCDay() + 1) % 7;
+  utc.setUTCDate(utc.getUTCDate() - delta);
+  return utc.toISOString().slice(0, 10);
+}
+
 function ScheduleTab() {
   const EMPTY = {
     title: "",
@@ -1184,6 +1205,10 @@ function ScheduleTab() {
   const [editingId, setEditingId] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [filterGroup, setFilterGroup] = useState("");
+  const [windows, setWindows] = useState([]);
+  const [closedSlots, setClosedSlots] = useState([]);
+  const [closedDraft, setClosedDraft] = useState({ weekday: "5", start_time: "16:00", end_time: "18:00" });
 
   function load() {
     client.get("/admin/groups/").then((res) => setGroups(res.data.results || res.data));
@@ -1218,8 +1243,11 @@ function ScheduleTab() {
         id: t.subject,
         name: t.subject_name,
         teacher_name: t.full_name,
+        teacher_id: t.teacher_id,
       }))
     : [];
+  const teacherId = subjectOptions.find((s) => String(s.id) === String(form.subject))?.teacher_id;
+  const weekKey = saturdayKey(form.start_time);
   // Dedupe subjects if multiple teachers somehow share names
   const uniqueSubjects = [];
   const seen = new Set();
@@ -1231,6 +1259,61 @@ function ScheduleTab() {
   });
   const pickedSubject = uniqueSubjects.find((s) => String(s.id) === String(form.subject));
   const lessonTitles = [...new Set(lessons.map((l) => (l.title || "").trim()).filter(Boolean))];
+
+  useEffect(() => {
+    if (!teacherId || !weekKey) {
+      setWindows([]);
+      setClosedSlots([]);
+      return undefined;
+    }
+    let cancelled = false;
+    client
+      .get("/teacher/availability/", { params: { teacher: teacherId, week: weekKey } })
+      .then((res) => {
+        if (cancelled) return;
+        setWindows(res.data?.slots || []);
+        setClosedSlots(res.data?.closed || []);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWindows([]);
+          setClosedSlots([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [teacherId, weekKey]);
+
+  function minutesOf(value) {
+    const [h, m] = String(value || "").slice(0, 5).split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  }
+
+  function timeFitsTeacher() {
+    if (!form.start_time || !teacherId) return "";
+    const [datePart, timePart] = String(form.start_time).split("T");
+    const [y, m, d] = datePart.split("-").map(Number);
+    const [hh, mm] = (timePart || "00:00").split(":").map(Number);
+    if (!y || !m || !d) return "";
+    const utc = new Date(Date.UTC(y, m - 1, d));
+    const jsDay = utc.getUTCDay();
+    const weekday = jsDay === 0 ? 6 : jsDay - 1;
+    const startMin = (hh || 0) * 60 + (mm || 0);
+    const endMin = startMin + (Number(form.duration_minutes) || 60);
+    const blocked = closedSlots.some((row) => {
+      if (Number(row.weekday) !== weekday) return false;
+      return minutesOf(row.start_time) < endMin && minutesOf(row.end_time) > startMin;
+    });
+    if (blocked) return "هذا الوقت مغلق من الإدارة في هذا الأسبوع.";
+    const dayWindows = windows.filter((row) => Number(row.weekday) === weekday);
+    if (!windows.length) return "المدرس لم يحدد مواعيده لهذا الأسبوع.";
+    const inside = dayWindows.some(
+      (row) => minutesOf(row.start_time) <= startMin && minutesOf(row.end_time) >= endMin,
+    );
+    if (!inside) return "هذا الوقت خارج مواعيد المدرس في هذا الأسبوع.";
+    return "";
+  }
 
   function set(k, v) {
     setForm((f) => {
@@ -1254,6 +1337,11 @@ function ScheduleTab() {
     }
     if (form.session_type === "extra" && !(form.title_override || "").trim()) {
       setMsg("للحصة الإضافية اكتب العنوان (مثال: المثلثات — حصة إضافية)");
+      return;
+    }
+    const fit = timeFitsTeacher();
+    if (fit) {
+      setMsg(fit);
       return;
     }
     setBusy(true);
@@ -1305,7 +1393,7 @@ function ScheduleTab() {
       lesson: s.lesson ? String(s.lesson) : "",
       group: s.group ? String(s.group) : "",
       subject: s.subject ? String(s.subject) : "",
-      start_time: s.start_time ? s.start_time.slice(0, 16) : "",
+      start_time: toDatetimeLocalValue(s.start_time),
       duration_minutes: s.duration_minutes,
       status: s.status,
     });
@@ -1321,7 +1409,7 @@ function ScheduleTab() {
   return (
     <div>
       <div className="banner" style={{ marginBottom: 16 }}>
-        أنت (المدير فقط) ترتّب جدول الحصص. عند الحفظ تتجهّز حصة BigBlueButton تلقائياً، والمدرس وطلاب المجموعة يضغطون «ادخل الحصة» فيأخذ كل واحد لينكه.
+        أنت (المدير فقط) ترتّب جدول الحصص. عند الحفظ تُجهَّز حصة BigBlueButton تلقائيًا، والمدرس وطلاب المجموعة يضغطون «ادخل الحصة» فيحصل كل واحد على رابطه.
         المدرس يضيف فقط رابط Zoom من لوحته.
       </div>
 
@@ -1443,7 +1531,7 @@ function ScheduleTab() {
               </datalist>
             )}
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
-              يمكنك اختيار اسم درس موجود أو كتابة اسم جديد. لو فاضي يظهر اسم المادة.
+              يمكنك اختيار اسم درس موجود أو كتابة اسم جديد. إذا تُرك فارغًا يظهر اسم المادة.
             </div>
           </div>
 
@@ -1456,6 +1544,68 @@ function ScheduleTab() {
               onChange={(e) => set("start_time", e.target.value)}
             />
           </div>
+
+          {teacherId && weekKey && (
+            <div className="banner" style={{ marginBottom: 12 }}>
+              <div>أسبوع {weekKey}</div>
+              {windows.length === 0 ? (
+                <div>لا مواعيد محفوظة لهذا المدرس في هذا الأسبوع.</div>
+              ) : (
+                <div>
+                  المواعيد المتاحة:{" "}
+                  {windows.map((row) => `${DAY_OPTIONS.find((d) => d[0] === Number(row.weekday))?.[1] || ""} ${String(row.start_time).slice(0, 5)}–${String(row.end_time).slice(0, 5)}`).join(" · ")}
+                </div>
+              )}
+              <div style={{ marginTop: 8 }}>أوقات تغلقها الإدارة هذا الأسبوع:</div>
+              {closedSlots.length === 0 && <div>لا يوجد إغلاق.</div>}
+              {closedSlots.map((row) => (
+                <div key={row.id || `${row.weekday}-${row.start_time}`}>
+                  {DAY_OPTIONS.find((d) => d[0] === Number(row.weekday))?.[1]} {String(row.start_time).slice(0, 5)}–{String(row.end_time).slice(0, 5)}
+                </div>
+              ))}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                <select className="form-control" style={{ width: 120 }} value={closedDraft.weekday} onChange={(e) => setClosedDraft((d) => ({ ...d, weekday: e.target.value }))}>
+                  {DAY_OPTIONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                </select>
+                <input type="time" className="form-control" style={{ width: 120 }} value={closedDraft.start_time} onChange={(e) => setClosedDraft((d) => ({ ...d, start_time: e.target.value }))} />
+                <input type="time" className="form-control" style={{ width: 120 }} value={closedDraft.end_time} onChange={(e) => setClosedDraft((d) => ({ ...d, end_time: e.target.value }))} />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={async () => {
+                    const next = [
+                      ...closedSlots.map((row) => ({
+                        weekday: Number(row.weekday),
+                        start_time: String(row.start_time).slice(0, 5),
+                        end_time: String(row.end_time).slice(0, 5),
+                      })),
+                      {
+                        weekday: Number(closedDraft.weekday),
+                        start_time: closedDraft.start_time,
+                        end_time: closedDraft.end_time,
+                      },
+                    ];
+                    await client.put("/admin/closed-windows/", { teacher: teacherId, week: weekKey, slots: next });
+                    setClosedSlots(next);
+                  }}
+                >
+                  إغلاق هذا الوقت
+                </button>
+                {closedSlots.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={async () => {
+                      await client.put("/admin/closed-windows/", { teacher: teacherId, week: weekKey, slots: [] });
+                      setClosedSlots([]);
+                    }}
+                  >
+                    مسح الإغلاق
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="form-group">
             <label>المدة (دقيقة)</label>
@@ -1503,11 +1653,23 @@ function ScheduleTab() {
         </div>
 
         <div>
-          <div className="section-title">كل الحصص ({sessions.length})</div>
-          {sessions.length === 0 && (
-            <p style={{ color: "var(--text-muted)" }}>لا توجد حصص بعد. أضف أول حصة من النموذج.</p>
+          <div className="section-title">الحصص ({sessions.filter((s) => !filterGroup || String(s.group) === String(filterGroup)).length})</div>
+          <div className="filter-row" style={{ marginBottom: 12 }}>
+            <span className={`chip ${filterGroup === "" ? "active" : ""}`} onClick={() => setFilterGroup("")}>كل المجموعات</span>
+            {groups.map((g) => (
+              <span
+                key={g.id}
+                className={`chip ${String(filterGroup) === String(g.id) ? "active" : ""}`}
+                onClick={() => setFilterGroup(String(g.id))}
+              >
+                {g.name}
+              </span>
+            ))}
+          </div>
+          {sessions.filter((s) => !filterGroup || String(s.group) === String(filterGroup)).length === 0 && (
+            <p style={{ color: "var(--text-muted)" }}>لا توجد حصص في هذا العرض.</p>
           )}
-          {sessions.map((s) => {
+          {sessions.filter((s) => !filterGroup || String(s.group) === String(filterGroup)).map((s) => {
             const when = formatSessionWhen(s.start_time);
             const subjectKey = resolveSubjectKey(s);
             return (

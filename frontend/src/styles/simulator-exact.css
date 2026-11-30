@@ -14,7 +14,7 @@
 .simulator-exact .bh .lnk{font-size:14px;color:var(--blue);font-weight:700}
 .simulator-exact .subs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
 .simulator-exact .sub{position:relative;border:2px solid var(--line);border-radius:16px;padding:12px 8px;text-align:center;background:#fff}
-.simulator-exact .sub img{height:82px;width:100%;object-fit:contain}
+.simulator-exact .sub img{height:110px;width:auto;max-width:100%;object-fit:contain;object-position:center}
 .simulator-exact .sub.on{border-color:var(--c);background:var(--bg)}
 .simulator-exact .chk{position:absolute;top:9px;left:9px;width:22px;height:22px;border-radius:50%;border:2px solid #d5dae5;background:#fff;display:grid;place-items:center}
 .simulator-exact .sub.on .chk{background:var(--c);border-color:var(--c)}

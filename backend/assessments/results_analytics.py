@@ -489,17 +489,36 @@ def build_collections_report(user, period: str, now=None) -> list[dict]:
         .values("lesson_id")
         .annotate(c=Count("id"))
     }
+    gold_by_lesson = {}
+    gold_ids = []
+    for qid, lid in CollectionQuestion.objects.filter(
+        lesson_id__in=lesson_stats.keys(),
+        needs_review=False,
+        difficulty=CollectionQuestion.Difficulty.EASY,
+        teacher_tier=CollectionQuestion.TeacherTier.GOLD,
+    ).values_list("id", "lesson_id"):
+        gold_by_lesson.setdefault(lid, set()).add(qid)
+        gold_ids.append(qid)
+    answered_gold = set(
+        StudentPracticeAnswer.objects.filter(
+            student=user,
+            kind=StudentPracticeAnswer.Kind.COLLECTION,
+            question_id__in=gold_ids,
+        ).values_list("question_id", flat=True)
+    ) if gold_ids else set()
     out = []
     for lid, bucket in lesson_stats.items():
         solved = bucket["solved"]
         correct = bucket["correct"]
         wrong = bucket["wrong"]
         total_in_lesson = totals.get(lid, 0)
+        required = gold_by_lesson.get(lid) or set()
         out.append(
             {
                 **bucket,
                 "total_in_lesson": total_in_lesson,
                 "percent": _score(correct, solved) if solved else None,
+                "easy_gold_done": bool(required) and required <= answered_gold,
             }
         )
     out.sort(key=lambda r: (-(r["solved"] or 0), r["lesson_title"]))

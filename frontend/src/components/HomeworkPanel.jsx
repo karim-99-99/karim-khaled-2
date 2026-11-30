@@ -33,11 +33,12 @@ export default function HomeworkPanel({
 }) {
   const { user } = useAuth();
   const canEdit = canEditSubject(user, subjectId);
-  const freeTier = user?.role === "student" && !user?.has_active_subscription;
 
   const [rows, setRows] = useState([]);
   const [hwIndex, setHwIndex] = useState(0);
   const [answers, setAnswers] = useState({});
+  const [revealed, setRevealed] = useState({});
+  const [submitted, setSubmitted] = useState(false);
   const [showAddQ, setShowAddQ] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [editingQ, setEditingQ] = useState(null);
@@ -62,15 +63,27 @@ export default function HomeworkPanel({
             );
             const map = prog.data.answers || {};
             const next = {};
+            const shown = {};
             Object.entries(map).forEach(([qid, row]) => {
               next[Number(qid)] = row.selected_answer;
+              if (row.correct_answer) {
+                shown[Number(qid)] = {
+                  is_correct: row.is_correct,
+                  correct_answer: row.correct_answer,
+                  explanation: row.explanation || "",
+                };
+              }
             });
             setAnswers(next);
+            setRevealed(shown);
+            setSubmitted(list.length > 0 && list.every((q) => next[q.id]));
           } catch {
             setAnswers({});
           }
         } else {
           setAnswers({});
+          setRevealed({});
+          setSubmitted(false);
         }
       })
       .catch(() => setRows([]));
@@ -151,12 +164,6 @@ export default function HomeworkPanel({
   return (
     <div>
       {msg && <div className="banner" style={{ marginBottom: 12 }}>{msg}</div>}
-      {freeTier && (
-        <div className="banner" style={{ marginBottom: 12 }}>
-          معاينة مجانية: أول ١٠ أسئلة فقط حتى يتم تفعيل حسابك.
-        </div>
-      )}
-
       {canEdit && (
         <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
           <button
@@ -257,7 +264,17 @@ export default function HomeworkPanel({
                       <span className="badge badge-expired">مراجعة</span>
                     ) : null}
                   </div>
-                  <MathText text={item.text} />
+                  <MathText>{item.text}</MathText>
+                  {(item.options || []).length > 0 && (
+                    <div style={{ marginTop: 8, color: "var(--text-muted)", fontSize: 14 }}>
+                      {(item.options || []).map((o) => (
+                        <div key={o.key}>
+                          <strong>{o.key})</strong> <MathText>{o.text || ""}</MathText>
+                          {o.key === item.correct_answer ? " ✓" : ""}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-start" }}>
                   {item.needs_review && (
@@ -288,53 +305,104 @@ export default function HomeworkPanel({
 
       {!canEdit && current && (
         <div className="card" style={{ padding: 16 }}>
+          {submitted && (
+            <div className="banner" style={{ marginBottom: 12 }}>
+              تم تسليم الواجب ✓
+            </div>
+          )}
           <div style={{ marginBottom: 8, color: "var(--text-muted)", fontSize: 13 }}>
             سؤال {hwIndex + 1} من {rows.length}
           </div>
-          <MathText text={current.text} />
-          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-            {(current.options || []).map((o) => (
-              <label key={o.key} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <input
-                  type="radio"
-                  name={`hw-${current.id}`}
-                  checked={answers[current.id] === o.key}
-                  onChange={async () => {
+          <h3 className="exam-qtext">
+            <MathText>{current.text}</MathText>
+          </h3>
+          {current.text_image ? (
+            <img src={current.text_image} alt="" className="exam-qimg" />
+          ) : null}
+          <div style={{ marginTop: 12 }}>
+            {(current.options || []).map((o) => {
+              const picked = answers[current.id];
+              const mark = revealed[current.id];
+              let cls = "answer-option";
+              let badge = null;
+              if (picked === o.key) cls += " selected";
+              if (mark) {
+                if (o.key === mark.correct_answer) {
+                  cls = "answer-option correct";
+                  badge = <span className="answer-option__mark ok">✓ صح</span>;
+                } else if (o.key === picked) {
+                  cls = "answer-option wrong";
+                  badge = <span className="answer-option__mark no">✗ إجابتك</span>;
+                }
+              }
+              return (
+                <div
+                  key={o.key}
+                  className={cls}
+                  onClick={async () => {
+                    if (mark) return;
                     setAnswers((a) => ({ ...a, [current.id]: o.key }));
                     try {
-                      await client.post("/practice-answers/", {
+                      const { data } = await client.post("/practice-answers/", {
                         kind: "homework",
                         question_id: current.id,
                         selected_answer: o.key,
                       });
+                      setRevealed((prev) => ({
+                        ...prev,
+                        [current.id]: {
+                          is_correct: data.is_correct,
+                          correct_answer: data.correct_answer,
+                          explanation: data.explanation || current.explanation || "",
+                        },
+                      }));
                     } catch {
-                      /* keep local selection even if save fails */
+                      /* keep the selection; the student can retry */
                     }
                   }}
-                />
-                <span>
-                  <strong>{o.key})</strong> <MathText text={o.text} />
-                </span>
-              </label>
-            ))}
+                >
+                  <span className="answer-option__key">{o.key}</span>
+                  <div className="answer-option__body">
+                    <MathText>{o.text || ""}</MathText>
+                  </div>
+                  {badge}
+                </div>
+              );
+            })}
           </div>
-          <div style={{ marginTop: 16, display: "flex", gap: 8 }}>
+          {revealed[current.id]?.explanation ? (
+            <p style={{ marginTop: 12 }}>
+              <MathText>{revealed[current.id].explanation}</MathText>
+            </p>
+          ) : null}
+          <div className="exam-qnav" style={{ marginTop: 16 }}>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-ghost"
               disabled={hwIndex <= 0}
               onClick={() => setHwIndex((i) => Math.max(0, i - 1))}
             >
-              السابق
+              → السابق
             </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={hwIndex >= rows.length - 1}
-              onClick={() => setHwIndex((i) => Math.min(rows.length - 1, i + 1))}
-            >
-              التالي
-            </button>
+            {hwIndex < rows.length - 1 ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!answers[current.id]}
+                onClick={() => setHwIndex((i) => Math.min(rows.length - 1, i + 1))}
+              >
+                التالي ←
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!answers[current.id] || submitted}
+                onClick={() => setSubmitted(true)}
+              >
+                تسليم ✓
+              </button>
+            )}
           </div>
         </div>
       )}

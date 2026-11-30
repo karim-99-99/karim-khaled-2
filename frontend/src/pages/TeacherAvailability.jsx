@@ -117,9 +117,39 @@ function uid() {
   return `s${_uid++}`;
 }
 
+function riyadhDate(d) {
+  const key = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+  const [y, m, day] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, day));
+}
+
+function saturdayOf(d) {
+  const utc = riyadhDate(d);
+  const delta = (utc.getUTCDay() + 1) % 7;
+  utc.setUTCDate(utc.getUTCDate() - delta);
+  return utc;
+}
+
+function isoDate(utc) {
+  return utc.toISOString().slice(0, 10);
+}
+
+function addDays(utc, n) {
+  const next = new Date(utc);
+  next.setUTCDate(next.getUTCDate() + n);
+  return next;
+}
+
 export default function TeacherAvailability() {
   const { user } = useAuth();
+  const [week, setWeek] = useState(() => saturdayOf(new Date()));
   const [slots, setSlots] = useState([]);
+  const [closed, setClosed] = useState([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -132,20 +162,40 @@ export default function TeacherAvailability() {
   );
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
     client
-      .get("/teacher/availability/")
+      .get("/teacher/availability/", { params: { week: isoDate(week) } })
       .then((res) => {
-        const rows = (res.data || []).map((s) => ({
+        if (cancelled) return;
+        const rows = (res.data?.slots || []).map((s) => ({
           id: s.id || uid(),
           weekday: Number(s.weekday),
           start_time: String(s.start_time).slice(0, 5),
           end_time: String(s.end_time).slice(0, 5),
         }));
         setSlots(normalizeSlots(rows).map((s) => ({ ...s, id: uid() })));
+        setClosed(
+          (res.data?.closed || []).map((s) => ({
+            weekday: Number(s.weekday),
+            start_time: String(s.start_time).slice(0, 5),
+            end_time: String(s.end_time).slice(0, 5),
+          })),
+        );
       })
-      .catch(() => setSlots([]))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (!cancelled) {
+          setSlots([]);
+          setClosed([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [week]);
 
   const badSlots = useMemo(() => slots.filter(isBad), [slots]);
   const canSave = badSlots.length === 0 && !busy;
@@ -268,6 +318,7 @@ export default function TeacherAvailability() {
     setErr("");
     try {
       const { data } = await client.put("/teacher/availability/", {
+        week: isoDate(week),
         slots: normalizeSlots(slots).map(({ weekday, start_time, end_time }) => ({
           weekday,
           start_time: `${start_time}:00`,
@@ -325,6 +376,25 @@ export default function TeacherAvailability() {
         <span className="on">مواعيدي المتاحة</span>
         <Link to="/teacher/schedule?tab=past">الحصص السابقة</Link>
       </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, -7))}>
+          الأسبوع السابق
+        </button>
+        <strong>
+          {isoDate(week)} — {isoDate(addDays(week, 6))}
+        </strong>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, 7))}>
+          الأسبوع التالي
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWeek(saturdayOf(new Date()))}>
+          هذا الأسبوع
+        </button>
+      </div>
+      {closed.length > 0 && (
+        <div className="banner" style={{ marginBottom: 12 }}>
+          الإدارة أغلقت {closed.length} وقتًا في هذا الأسبوع. لا تُجدول حصص داخلها.
+        </div>
+      )}
 
       {msg && <div className="banner-ok">{msg}</div>}
       {err && <div className="banner-err">{err}</div>}
@@ -471,7 +541,7 @@ export default function TeacherAvailability() {
               <span className="pill">{Math.round(totalHours)} ساعة</span>
             </div>
             {slots.length === 0 && (
-              <p className="mut">لسه ما حددتش فترات — اسحب على الجدول.</p>
+              <p className="mut">لم تُحدَّد فترات بعد — اسحب على الجدول.</p>
             )}
             {[...slots]
               .sort(
@@ -508,7 +578,7 @@ export default function TeacherAvailability() {
             ))}
 
             <div className="info">
-              ℹ️ الإدارة تقدر تضيف حصص لمجموعاتك في الفترات دي بس.
+              ℹ️ يمكن للإدارة إضافة حصص لمجموعاتك في هذه الفترات فقط.
             </div>
 
             <button

@@ -85,6 +85,7 @@ export default function CollectionLessonDetail() {
   );
   /** Student practice answers keyed by question id (Task 20). */
   const [practiceAnswers, setPracticeAnswers] = useState({});
+  const [collectionDone, setCollectionDone] = useState(false);
 
   const canEdit = canEditSubject(user, subjectId || lesson?.subject);
   const canRenameLesson =
@@ -260,6 +261,27 @@ export default function CollectionLessonDetail() {
       cancelled = true;
     };
   }, [lessonId, focusedSubId, user, subjectId]);
+
+  useEffect(() => {
+    if (!subjectId || canEdit) return undefined;
+    let cancelled = false;
+    client
+      .get(`/collection-completion/?subject=${subjectId}`)
+      .then((res) => {
+        if (cancelled) return;
+        const lessons = res.data.lessons || [];
+        const subs = res.data.sub_lessons || [];
+        const lessonDone = lessons.includes(Number(lessonId));
+        const subDone = focusedSubId ? subs.includes(Number(focusedSubId)) : false;
+        setCollectionDone(focusedSubId ? subDone : lessonDone);
+      })
+      .catch(() => {
+        if (!cancelled) setCollectionDone(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subjectId, lessonId, focusedSubId, canEdit]);
 
   function loadQuestions() {
     const params = new URLSearchParams({ lesson: String(lessonId) });
@@ -542,7 +564,7 @@ export default function CollectionLessonDetail() {
         </div>
       </div>
 
-      <div className="hero">
+      <div className="hero plain-hero">
         <div className="lg"><img src={logo} alt="" /></div>
         <span className="sep" />
         <div>
@@ -550,10 +572,16 @@ export default function CollectionLessonDetail() {
           <h1>{pageTitle}</h1>
         </div>
         <div className="qn">
-          <strong>{totalQs}</strong>
-          <span>سؤال في الدرس</span>
+          <strong>{collectionDone ? "✓" : totalQs}</strong>
+          <span>{collectionDone ? "أتممت التجميعة" : "سؤال في الدرس"}</span>
         </div>
       </div>
+
+      {collectionDone && (
+        <div className="banner" style={{ marginBottom: 12 }}>
+          أتممت التجميعة ✓
+        </div>
+      )}
 
       {canRenameLesson && !focusedSubId && (
         <div className="card" style={{ padding: 16, marginBottom: 16, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -696,7 +724,7 @@ export default function CollectionLessonDetail() {
               <div className="box">
                 <div className="bh">
                   <h3><span className="step">1</span>مستوى الصعوبة</h3>
-                  <span className="opt">ممكن أكتر من مستوى</span>
+                  <span className="opt">يمكن اختيار أكثر من مستوى</span>
                 </div>
                 <div className="seg">
                   {LEVELS.map((lv) => {
@@ -975,7 +1003,7 @@ export default function CollectionLessonDetail() {
                 subScopedQs.length > 1 &&
                 (focusedSubId || effectiveActiveSub === "none" || typeof effectiveActiveSub === "number") && (
                   <p style={{ color: "var(--text-muted)", fontSize: 13, marginBottom: 8 }}>
-                    رتّب الأسئلة بالترقيم (#) — غيّر الرقم ثم Enter. مش محتاج أسهم.
+                    رتّب الأسئلة بالترقيم (#) — غيّر الرقم ثم Enter. لا حاجة إلى الأسهم.
                   </p>
                 )}
 

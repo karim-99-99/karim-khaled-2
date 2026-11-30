@@ -29,6 +29,7 @@ from .models import (
     ExamLesson,
     HomeworkQuestion,
     HomeworkSubLesson,
+    StudentPracticeAnswer,
     TeacherTest,
     TeacherTestLesson,
     TeacherTestQuestion,
@@ -839,9 +840,9 @@ class StudentHomeworkView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Non-activated / non-subscribed: only first lesson + first 10 questions.
+        # Free accounts: the first lesson's homework is complete. Later lessons stay closed.
         if not user_has_full_content_access(user):
-            check_lesson_id = None
+            lesson = None
             if hw_sub_id:
                 row = (
                     HomeworkSubLesson.objects.filter(id=hw_sub_id)
@@ -849,7 +850,7 @@ class StudentHomeworkView(APIView):
                     .first()
                 )
                 if row:
-                    check_lesson_id = row.lesson_id
+                    lesson = row.lesson
             elif section_id:
                 from catalog.models import LessonSection
 
@@ -859,15 +860,11 @@ class StudentHomeworkView(APIView):
                     .first()
                 )
                 if sec:
-                    check_lesson_id = sec.lesson_id
+                    lesson = sec.lesson
             elif lesson_id:
-                check_lesson_id = lesson_id
-            if check_lesson_id:
-                lesson = Lesson.objects.filter(id=check_lesson_id).first()
-                if lesson and not lesson_is_free_preview(lesson):
-                    return Response([])
-            qs = qs.order_by("order_number", "id")[: free_question_limit()]
-            return Response(HomeworkPublicSerializer(qs, many=True).data)
+                lesson = Lesson.objects.filter(id=lesson_id).first()
+            if not lesson or not lesson_is_free_preview(lesson):
+                return Response([])
 
         return Response(
             HomeworkPublicSerializer(qs.order_by("order_number", "id"), many=True).data
@@ -902,6 +899,54 @@ def _pick(pool, n):
     pool = list(pool)
     random.shuffle(pool)
     return pool[:n]
+
+
+def _question_fingerprint(question):
+    """Same stem + image + choices = the same question, even with a different id."""
+    text = " ".join((getattr(question, "text", "") or "").split())
+    image = (getattr(question, "text_image", "") or "").strip()
+    parts = []
+    for opt in getattr(question, "options", None) or []:
+        if isinstance(opt, dict):
+            parts.append(" ".join(str(opt.get("text") or "").split()))
+        else:
+            parts.append(" ".join(str(opt).split()))
+    return "\n".join([text, image, *parts])
+
+
+def _collapse_repeat_questions(questions, bank=None):
+    """
+    One attempt must not contain the same question twice.
+    Identical imported copies (different ids, same text) count as one question.
+    When `bank` is set, refill up to the original count from questions not yet used.
+    """
+    target = len(questions)
+    seen_ids = set()
+    seen_fp = set()
+    unique = []
+
+    def take(question):
+        qid = getattr(question, "id", None)
+        if question is None or qid in seen_ids:
+            return False
+        fp = _question_fingerprint(question)
+        if fp in seen_fp:
+            return False
+        seen_ids.add(qid)
+        seen_fp.add(fp)
+        unique.append(question)
+        return True
+
+    for question in questions:
+        take(question)
+
+    if bank is not None and len(unique) < target:
+        extra = bank.exclude(id__in=seen_ids) if seen_ids else bank
+        for question in extra.order_by("id").iterator(chunk_size=200):
+            if len(unique) >= target:
+                break
+            take(question)
+    return unique
 
 
 # Student difficulty presets → mix of easy/medium/hard question ratios.
@@ -1119,7 +1164,7 @@ class StartSimulatorView(APIView):
             eligible = eligible_lesson_ids_for_simulator(user, subject_ids)
             if eligible is not None and set(lesson_ids) - set(eligible):
                 return Response(
-                    {"detail": "المحاكي الذهبي يقتصر على الدروس اللي اتاخدت في جدول مجموعتك"},
+                    {"detail": "المحاكي الذهبي يقتصر على الدروس التي دُرست في جدول مجموعتك"},
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
@@ -1180,36 +1225,29 @@ class StartSimulatorView(APIView):
         # take_all alone stays simulator ("كل الأسئلة المختارة" on the setup page).
         mode = (request.data.get("mode") or "").strip()
         is_collection = mode == "collection"
+        exam_type_early = Exam.Type.COLLECTION if is_collection else Exam.Type.SIMULATOR
+        open_exam = matching_open_exam(user, exam_type_early, lesson_ids)
+        if open_exam:
+            open_exam.resolve_break_on_load()
+            return Response(_exam_payload(open_exam), status=200)
 
         free = not user_has_full_content_access(user)
         shortfall_notes = []
         if free:
-            # Free tier: only first lesson of the first selected subject, capped.
-            first = (
-                Lesson.objects.filter(subject_id=subject_ids[0], is_archived=False)
-                .order_by("order_number", "id")
-                .first()
-            )
-            if first:
-                bank = bank.filter(lesson_id=first.id)
-            if first and any(int(x) != first.id for x in lesson_ids):
+            # First lesson only, and that lesson is complete (no 10-question cap).
+            preview_ids = {
+                row.id
+                for row in Lesson.objects.filter(id__in=lesson_ids, is_archived=False)
+                if lesson_is_free_preview(row)
+            }
+            if set(lesson_ids) - preview_ids:
                 return Response(
                     {
-                        "detail": "المعاينة المجانية متاحة لأول درس فقط. تواصل مع الإدارة للتفعيل."
+                        "detail": "المعاينة المجانية متاحة للحصة الأولى فقط. تواصل مع الإدارة للتفعيل."
                     },
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            limit = free_question_limit()
-            pick_n = limit if take_all else min(count, limit)
-            if is_collection:
-                # Stable lesson order (ignore default difficulty_mix) — Task 21.
-                questions = list(bank.order_by("order_number", "id")[:pick_n])
-            elif mix_key:
-                questions = _pick_mixed(bank, pick_n, mix_key)
-            else:
-                free_bank = bank.filter(free_order__isnull=False).order_by("free_order")
-                questions = list(free_bank[:pick_n]) or _pick(bank, pick_n)
-        elif is_collection:
+        if is_collection:
             # Stable lesson order so sections Q1–50, Q51–100 stay continuous.
             questions = list(bank.order_by("order_number", "id"))
         else:
@@ -1295,6 +1333,12 @@ class StartSimulatorView(APIView):
                 picked = pick_weighted_for_subject(pools, take_n)
                 by_subject[sid] = picked
             questions = interleave_subjects(by_subject)
+
+        if questions:
+            # Collections stay in lesson order; simulators refill so the count holds.
+            questions = _collapse_repeat_questions(
+                questions, None if is_collection else bank
+            )
 
         if not questions:
             if question_pool == "new":
@@ -1623,8 +1667,21 @@ class StartTeacherTestView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        existing = (
+            Exam.objects.filter(
+                student=user,
+                teacher_test=tt,
+                status=Exam.Status.IN_PROGRESS,
+            )
+            .order_by("-started_at")
+            .first()
+        )
+        if existing and not expire_exam_if_needed(existing):
+            existing.resolve_break_on_load()
+            return Response(_exam_payload(existing), status=200)
+
         items = list(tt.items.select_related("question").order_by("order"))
-        questions = [it.question for it in items]
+        questions = _collapse_repeat_questions([it.question for it in items])
         if not questions:
             return Response(
                 {"detail": "لا توجد أسئلة في هذا الاختبار"},
@@ -1712,7 +1769,7 @@ class StartTeacherTestView(APIView):
         if len(chosen) < count:
             remaining = base.exclude(id__in=[q.id for q in chosen])
             chosen += _pick(remaining, count - len(chosen))
-        chosen = chosen[:count]
+        chosen = _collapse_repeat_questions(chosen[:count], base)
 
         if not chosen:
             return Response(
@@ -1977,6 +2034,8 @@ class ExamDetailView(APIView):
         )
         if not exam:
             return Response(status=status.HTTP_404_NOT_FOUND)
+        if expire_exam_if_needed(exam):
+            return Response(_exam_payload(exam))
         # Left during break → skip wait, open next section (brief 6.5).
         exam.resolve_break_on_load()
         return Response(_exam_payload(exam))
@@ -2055,7 +2114,7 @@ class AnswerView(APIView):
         if not exam.order_is_answerable(ans.order):
             return Response(
                 {
-                    "detail": "هذا القسم مقفول — مش هتقدر ترجع للأسئلة اللي خلصت أو تجاوب أثناء الاستراحة"
+                    "detail": "هذا القسم مغلق — لن تتمكن من الرجوع إلى الأسئلة التي انتهت أو الإجابة أثناء الاستراحة"
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
@@ -2066,6 +2125,16 @@ class AnswerView(APIView):
         ans.save(
             update_fields=["selected_answer", "skipped", "is_correct", "answered_at"]
         )
+        if exam.exam_type == Exam.Type.COLLECTION and ans.selected_answer:
+            StudentPracticeAnswer.objects.update_or_create(
+                student=request.user,
+                kind=StudentPracticeAnswer.Kind.COLLECTION,
+                question_id=ans.question_id,
+                defaults={
+                    "selected_answer": ans.selected_answer,
+                    "is_correct": ans.is_correct,
+                },
+            )
 
         q = ans.question
         video_after = (
@@ -2087,6 +2156,72 @@ class AnswerView(APIView):
         )
 
 
+def _sync_collection_practice(exam):
+    """Collection practice counts toward the daily task once the question is answered."""
+    if exam.exam_type != Exam.Type.COLLECTION:
+        return
+    rows = exam.answers.exclude(selected_answer="").exclude(selected_answer__isnull=True)
+    for ans in rows.only("question_id", "selected_answer", "is_correct"):
+        StudentPracticeAnswer.objects.update_or_create(
+            student_id=exam.student_id,
+            kind=StudentPracticeAnswer.Kind.COLLECTION,
+            question_id=ans.question_id,
+            defaults={
+                "selected_answer": ans.selected_answer,
+                "is_correct": ans.is_correct,
+            },
+        )
+
+
+def finalize_exam(exam, auto=False):
+    """Score an attempt. Unanswered rows are skipped, not wrong."""
+    if exam.status in (Exam.Status.FINISHED, Exam.Status.AUTO_SUBMITTED):
+        return exam
+    exam.answers.filter(Q(selected_answer="") | Q(selected_answer__isnull=True)).update(
+        skipped=True,
+        is_correct=False,
+    )
+    total = exam.answers.count()
+    correct = exam.answers.filter(is_correct=True).count()
+    exam.score_percent = round((correct / total) * 100, 1) if total else 0
+    exam.status = Exam.Status.AUTO_SUBMITTED if auto else Exam.Status.FINISHED
+    exam.finished_at = timezone.now()
+    exam.break_pending = False
+    exam.save()
+    _sync_collection_practice(exam)
+    return exam
+
+
+def expire_exam_if_needed(exam):
+    """A timed attempt left open past ends_at is submitted so the score counts."""
+    ends = exam.ends_at
+    if exam.status != Exam.Status.IN_PROGRESS or not ends or ends > timezone.now():
+        return False
+    finalize_exam(exam, auto=True)
+    return True
+
+
+def matching_open_exam(user, exam_type, lesson_ids):
+    """In-progress attempt for the same lesson set, so leaving can be resumed."""
+    wanted = {int(x) for x in lesson_ids}
+    qs = (
+        Exam.objects.filter(
+            student=user,
+            status=Exam.Status.IN_PROGRESS,
+            exam_type=exam_type,
+        )
+        .prefetch_related("lessons")
+        .order_by("-started_at")[:30]
+    )
+    for exam in qs:
+        if expire_exam_if_needed(exam):
+            continue
+        have = {row.lesson_id for row in exam.lessons.all()}
+        if have == wanted:
+            return exam
+    return None
+
+
 class FinishView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -2094,23 +2229,26 @@ class FinishView(APIView):
         exam = Exam.objects.filter(id=exam_id, student=request.user).first()
         if not exam:
             return Response(status=status.HTTP_404_NOT_FOUND)
-        if exam.status in (Exam.Status.FINISHED, Exam.Status.AUTO_SUBMITTED):
-            return Response(ExamSerializer(exam).data)
-
-        # Unanswered rows become skipped so they don't count as wrong answers.
-        exam.answers.filter(Q(selected_answer="") | Q(selected_answer__isnull=True)).update(
-            skipped=True,
-            is_correct=False,
-        )
-
-        total = exam.answers.count()
-        correct = exam.answers.filter(is_correct=True).count()
-        exam.score_percent = round((correct / total) * 100, 1) if total else 0
         auto = bool(request.data.get("auto") or request.data.get("timed_out"))
-        exam.status = Exam.Status.AUTO_SUBMITTED if auto else Exam.Status.FINISHED
-        exam.finished_at = timezone.now()
-        exam.save()
+        finalize_exam(exam, auto=auto)
         return Response(ExamSerializer(exam).data)
+
+
+class OpenExamsView(APIView):
+    """Attempts the student left before finishing."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        exams = list(
+            Exam.objects.filter(
+                student=request.user, status=Exam.Status.IN_PROGRESS
+            )
+            .select_related("subject", "teacher_test")
+            .order_by("-started_at")
+        )
+        still_open = [exam for exam in exams if not expire_exam_if_needed(exam)]
+        return Response(ExamSerializer(still_open, many=True).data)
 
 
 class MyResultsView(APIView):

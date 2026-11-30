@@ -52,18 +52,7 @@ class PracticeAnswerView(APIView):
             qs = qs.filter(kind=kind)
         if ids:
             qs = qs.filter(question_id__in=ids)
-        return Response(
-            {
-                "answers": {
-                    str(r.question_id): {
-                        "selected_answer": r.selected_answer,
-                        "is_correct": r.is_correct,
-                        "answered_at": r.answered_at,
-                    }
-                    for r in qs
-                }
-            }
-        )
+        return Response({"answers": _practice_answer_map(qs, kind)})
 
     def post(self, request):
         user = request.user
@@ -116,6 +105,75 @@ class PracticeAnswerView(APIView):
                 "is_correct": row.is_correct,
                 "answered_at": row.answered_at,
                 "correct_answer": q.correct_answer,
+                "explanation": q.explanation or "",
             },
             status=status.HTTP_200_OK,
         )
+
+
+def _practice_answer_map(rows, kind):
+    """Answered questions include the key and explanation so the review can show them."""
+    rows = list(rows)
+    ids = [r.question_id for r in rows]
+    meta = {}
+    model = None
+    if kind == StudentPracticeAnswer.Kind.HOMEWORK:
+        model = HomeworkQuestion
+    elif kind == StudentPracticeAnswer.Kind.COLLECTION:
+        model = CollectionQuestion
+    if model and ids:
+        meta = {q.id: q for q in model.objects.filter(id__in=ids)}
+    answers = {}
+    for row in rows:
+        question = meta.get(row.question_id)
+        item = {
+            "selected_answer": row.selected_answer,
+            "is_correct": row.is_correct,
+            "answered_at": row.answered_at,
+        }
+        if question is not None:
+            item["correct_answer"] = question.correct_answer
+            item["explanation"] = question.explanation or ""
+        answers[str(row.question_id)] = item
+    return answers
+
+
+class CollectionCompletionView(APIView):
+    """Lessons and sub-lessons whose easy + gold questions are all answered."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        subject = request.query_params.get("subject")
+        qs = CollectionQuestion.objects.filter(
+            needs_review=False,
+            difficulty=CollectionQuestion.Difficulty.EASY,
+            teacher_tier=CollectionQuestion.TeacherTier.GOLD,
+        )
+        if subject and str(subject).isdigit():
+            qs = qs.filter(subject_id=int(subject))
+        rows = list(qs.values_list("id", "lesson_id", "sub_lesson_id"))
+        if not rows:
+            return Response({"lessons": [], "sub_lessons": []})
+        answered = set(
+            StudentPracticeAnswer.objects.filter(
+                student=request.user,
+                kind=StudentPracticeAnswer.Kind.COLLECTION,
+                question_id__in=[row[0] for row in rows],
+            ).values_list("question_id", flat=True)
+        )
+        by_lesson = {}
+        by_sub = {}
+        for qid, lesson_id, sub_id in rows:
+            by_lesson.setdefault(lesson_id, []).append(qid)
+            if sub_id:
+                by_sub.setdefault(sub_id, []).append(qid)
+
+        def finished(groups):
+            return [
+                node_id
+                for node_id, ids in groups.items()
+                if ids and all(qid in answered for qid in ids)
+            ]
+
+        return Response({"lessons": finished(by_lesson), "sub_lessons": finished(by_sub)})

@@ -241,8 +241,6 @@ export default function Layout() {
             className="logo-img"
             src={logoSrc}
             alt={logoAlt}
-            width={170}
-            height={48}
             decoding="async"
             fetchPriority="high"
           />

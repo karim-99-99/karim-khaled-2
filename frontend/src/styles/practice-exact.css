@@ -7,12 +7,13 @@
 .practice-exact .crumb a{color:inherit}
 .practice-exact .backs{display:flex;gap:10px}
 .practice-exact .back{background:#fff;border:1px solid var(--line);padding:9px 16px;border-radius:10px;font-size:14px;color:var(--pd);font-weight:600}
-.practice-exact .hero{margin:18px 0 22px;border-radius:22px;padding:22px 30px;display:flex;align-items:center;gap:26px;background:#fff;border:1px solid var(--line);
-  box-shadow:0 14px 30px rgba(60,30,120,.08);position:relative;overflow:hidden}
+.practice-exact .hero{margin:18px 0 22px;border-radius:22px;padding:22px 30px;display:flex;align-items:center;gap:26px;background:#fff;color:#1a1430;border:1px solid var(--line);
+  box-shadow:0 14px 30px rgba(60,30,120,.08);position:relative;overflow:visible}
+html[data-subject] .practice-exact .hero{background:#fff;color:#1a1430;box-shadow:0 14px 30px rgba(60,30,120,.08)}
 .practice-exact .hero::before{content:"";position:absolute;inset:0 auto 0 0;width:45%;background:radial-gradient(circle at 0% 50%,var(--pl2),transparent 70%)}
 .practice-exact .hero::after{content:"";position:absolute;right:0;top:0;bottom:0;width:7px;background:linear-gradient(var(--p),var(--y))}
-.practice-exact .hero .lg{height:130px;position:relative}
-.practice-exact .hero .lg img{height:100%;display:block}
+.practice-exact .hero .lg{height:168px;width:210px;flex:none;display:grid;place-items:center;position:relative;overflow:visible}
+.practice-exact .hero .lg img{width:auto;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;object-position:center;display:block}
 .practice-exact .hero .sep{width:1px;height:90px;background:var(--line)}
 .practice-exact .hero small{background:var(--pl);color:var(--p);font-weight:700;padding:5px 14px;border-radius:20px;font-size:13px}
 .practice-exact .hero h1{font-size:36px;font-weight:800;margin-top:10px;color:var(--pd)}

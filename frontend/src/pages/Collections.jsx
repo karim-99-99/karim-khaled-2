@@ -36,6 +36,8 @@ export default function Collections() {
   const [renameSubId, setRenameSubId] = useState(null);
   const [renameSubTitle, setRenameSubTitle] = useState("");
   const [openAcc, setOpenAcc] = useState(null);
+  const [doneLessons, setDoneLessons] = useState([]);
+  const [doneSubs, setDoneSubs] = useState([]);
 
   const canEdit = canEditSubject(user, subjectId);
   const freeTier = user?.role === "student" && !user?.has_active_subscription;
@@ -77,6 +79,27 @@ export default function Collections() {
   useEffect(() => {
     load();
   }, [subjectId]);
+
+  useEffect(() => {
+    if (canEdit || !subjectId) return;
+    let cancelled = false;
+    client
+      .get(`/collection-completion/?subject=${subjectId}`)
+      .then((res) => {
+        if (cancelled) return;
+        setDoneLessons(res.data.lessons || []);
+        setDoneSubs(res.data.sub_lessons || []);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDoneLessons([]);
+          setDoneSubs([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subjectId, canEdit]);
 
   async function createLesson() {
     if (!newTitle.trim()) return;
@@ -311,8 +334,8 @@ export default function Collections() {
 
       {freeTier && (
         <div className="banner" style={{ marginBottom: 16 }}>
-          المعاينة المجانية: أول درس فقط بحد أقصى ١٠ أسئلة —
-          <Link to="/subscription"> اشترك الآن</Link>
+          الحصة الأولى مفتوحة بالكامل بكل أسئلة التجميع. باقي الحصص تحتاج تفعيل الحساب.{" "}
+          <Link to="/subscription">اشترك الآن</Link>
         </div>
       )}
       {msg && <div className="banner" style={{ marginBottom: 12 }}>{msg}</div>}
@@ -348,7 +371,9 @@ export default function Collections() {
               style={{ opacity: scheduleLocked ? undefined : locked ? 0.65 : 1 }}
             >
               <div className="ls">
-                <span className="n">{l.order_number}</span>
+                <span className={`n${doneLessons.includes(l.id) ? " done" : ""}`}>
+                  {doneLessons.includes(l.id) ? "✓" : l.order_number}
+                </span>
                 {renaming ? (
                   <>
                     <input className="form-control" style={{ flex: 1 }} value={renameTitle} onChange={(e) => setRenameTitle(e.target.value)} />
@@ -425,7 +450,9 @@ export default function Collections() {
                     const renamingSub = renameSubId === s.id;
                     return (
                       <div key={s.id} className="sb">
-                        <span className="sn">{s.order_number || si + 1}</span>
+                        <span className={`sn${doneSubs.includes(s.id) ? " done" : ""}`}>
+                          {doneSubs.includes(s.id) ? "✓" : s.order_number || si + 1}
+                        </span>
                         {renamingSub ? (
                           <>
                             <input className="form-control" style={{ flex: 1 }} value={renameSubTitle} onChange={(e) => setRenameSubTitle(e.target.value)} />

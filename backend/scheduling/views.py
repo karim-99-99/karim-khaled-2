@@ -11,7 +11,14 @@ from rest_framework.response import Response
 from core.permissions import IsAdmin, IsTeacherOrAdmin
 from groups.models import GroupStudent, GroupTeacher
 from .bbb import BBBError, configured as bbb_configured, join_url, meeting_id_for
-from .models import Session, SessionAttendance, TeacherAvailability, sync_session_statuses
+from .models import (
+    AdminClosedWindow,
+    Session,
+    SessionAttendance,
+    TeacherAvailability,
+    sync_session_statuses,
+)
+from .weeks import parse_week
 from .serializers import SessionSerializer, TeacherAvailabilitySerializer
 
 
@@ -273,7 +280,7 @@ class SessionViewSet(viewsets.ModelViewSet):
             opens = session.start_time - timedelta(minutes=10)
             if now < opens:
                 return Response(
-                    {"detail": "لينك الدخول يتفتح قبل الحصة بـ ١٠ دقائق"},
+                    {"detail": "يُفتح رابط الدخول قبل الحصة بعشر دقائق"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if now > session.end_time:
@@ -488,33 +495,30 @@ class SessionViewSet(viewsets.ModelViewSet):
         }
 
 
-@api_view(["GET", "PUT"])
-@permission_classes([IsTeacherOrAdmin])
-def teacher_availability(request):
-    """
-    GET: list my weekly availability slots.
-    PUT: replace all slots with body { slots: [{weekday, start_time, end_time}, ...] }
-    """
+def _availability_teacher(request):
+    """Teachers edit themselves. Admins may read another teacher with ?teacher=."""
     teacher = request.user
-    if request.method == "GET":
-        rows = TeacherAvailability.objects.filter(teacher=teacher)
-        return Response(TeacherAvailabilitySerializer(rows, many=True).data)
+    raw = request.query_params.get("teacher") or request.data.get("teacher")
+    if raw and str(raw) != str(request.user.id):
+        if not request.user.is_admin_role:
+            raise PermissionDenied("يمكنك تعديل مواعيدك فقط")
+        from accounts.models import User
 
-    slots = request.data.get("slots")
-    if not isinstance(slots, list):
-        return Response({"detail": "slots يجب أن تكون قائمة"}, status=400)
+        teacher = User.objects.filter(id=raw, role=User.Role.TEACHER).first()
+        if not teacher:
+            return None
+    return teacher
 
-    ser = TeacherAvailabilitySerializer(data=slots, many=True)
-    ser.is_valid(raise_exception=True)
-    # Merge overlapping / adjacent windows per weekday before save (Task 29).
+
+def _merge_windows(items):
     by_day = {}
-    for item in ser.validated_data:
+    for item in items:
         by_day.setdefault(item["weekday"], []).append(dict(item))
     merged = []
-    for weekday, items in by_day.items():
-        items = sorted(items, key=lambda x: x["start_time"])
+    for weekday, rows in by_day.items():
+        rows = sorted(rows, key=lambda x: x["start_time"])
         cur = None
-        for item in items:
+        for item in rows:
             if cur is None:
                 cur = {
                     "weekday": weekday,
@@ -534,8 +538,69 @@ def teacher_availability(request):
                 }
         if cur:
             merged.append(cur)
+    return merged
 
-    # Warn (but still save) if future sessions fall outside the new windows
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsTeacherOrAdmin])
+def teacher_availability(request):
+    """
+    One calendar week at a time (?week=YYYY-MM-DD, snapped to Saturday).
+    PUT replaces only that week: { week, slots: [{weekday, start_time, end_time}] }.
+    """
+    try:
+        week = parse_week(
+            request.query_params.get("week")
+            if request.method == "GET"
+            else request.data.get("week")
+        )
+    except (TypeError, ValueError):
+        return Response({"detail": "تاريخ الأسبوع غير صالح"}, status=400)
+
+    teacher = _availability_teacher(request)
+    if teacher is None:
+        return Response({"detail": "المدرس غير موجود"}, status=404)
+    if request.method == "PUT" and teacher.id != request.user.id and not request.user.is_teacher:
+        # Admins do not overwrite a teacher's open hours; they close times separately.
+        if request.user.is_admin_role and teacher.id != request.user.id:
+            return Response(
+                {"detail": "مواعيد المدرس يعدّلها هو. الإدارة تغلق الأوقات من جدول الحصص."},
+                status=403,
+            )
+
+    if request.method == "GET":
+        rows = TeacherAvailability.objects.filter(teacher=teacher, week_start=week)
+        closed = AdminClosedWindow.objects.filter(teacher=teacher, week_start=week)
+        return Response(
+            {
+                "week": week.isoformat(),
+                "slots": TeacherAvailabilitySerializer(rows, many=True).data,
+                "closed": [
+                    {
+                        "id": row.id,
+                        "weekday": row.weekday,
+                        "start_time": row.start_time,
+                        "end_time": row.end_time,
+                    }
+                    for row in closed
+                ],
+            }
+        )
+
+    if request.user.is_admin_role and teacher.id != request.user.id:
+        return Response(
+            {"detail": "مواعيد المدرس يعدّلها هو. الإدارة تغلق الأوقات من جدول الحصص."},
+            status=403,
+        )
+
+    slots = request.data.get("slots")
+    if not isinstance(slots, list):
+        return Response({"detail": "slots يجب أن تكون قائمة"}, status=400)
+
+    ser = TeacherAvailabilitySerializer(data=slots, many=True)
+    ser.is_valid(raise_exception=True)
+    merged = _merge_windows(ser.validated_data)
+
     from core.time_rules import to_riyadh
 
     warning = None
@@ -545,7 +610,7 @@ def teacher_availability(request):
     ).exclude(status=Session.Status.DONE)
     for sess in future:
         local = to_riyadh(sess.start_time)
-        if local is None:
+        if local is None or saturday_of_local(local) != week:
             continue
         end_local = to_riyadh(sess.end_time) or local
         st = local.time().replace(second=0, microsecond=0)
@@ -560,23 +625,107 @@ def teacher_availability(request):
             conflict_count += 1
     if conflict_count:
         warning = (
-            f"في {conflict_count} حصص متحددة في الفترة دي، كلّم الإدارة. "
-            "الحصص ما اتمسحتش."
+            f"هناك {conflict_count} حصص مجدولة خارج المواعيد الجديدة. "
+            "لم تُحذف الحصص. تواصل مع الإدارة."
         )
 
     with transaction.atomic():
-        TeacherAvailability.objects.filter(teacher=teacher).delete()
-        created = [
-            TeacherAvailability(teacher=teacher, **item) for item in merged
-        ]
-        TeacherAvailability.objects.bulk_create(created)
-    rows = TeacherAvailability.objects.filter(teacher=teacher)
+        TeacherAvailability.objects.filter(teacher=teacher, week_start=week).delete()
+        TeacherAvailability.objects.bulk_create(
+            [
+                TeacherAvailability(teacher=teacher, week_start=week, **item)
+                for item in merged
+            ]
+        )
+    rows = TeacherAvailability.objects.filter(teacher=teacher, week_start=week)
     return Response(
         {
+            "week": week.isoformat(),
             "slots": TeacherAvailabilitySerializer(rows, many=True).data,
             "warning": warning,
         }
     )
+
+
+def saturday_of_local(local):
+    from .weeks import saturday_of
+
+    return saturday_of(local.date())
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsAdmin])
+def admin_closed_windows(request):
+    """Admin closes times for one teacher in one week. Body: { teacher, week, slots }."""
+    raw_teacher = request.query_params.get("teacher") or request.data.get("teacher")
+    if not raw_teacher:
+        return Response({"detail": "أرسل teacher"}, status=400)
+    from accounts.models import User
+
+    teacher = User.objects.filter(id=raw_teacher).first()
+    if not teacher:
+        return Response({"detail": "المدرس غير موجود"}, status=404)
+    try:
+        week = parse_week(
+            request.query_params.get("week")
+            if request.method == "GET"
+            else request.data.get("week")
+        )
+    except (TypeError, ValueError):
+        return Response({"detail": "تاريخ الأسبوع غير صالح"}, status=400)
+
+    if request.method == "GET":
+        rows = AdminClosedWindow.objects.filter(teacher=teacher, week_start=week)
+        return Response(
+            {
+                "week": week.isoformat(),
+                "teacher": teacher.id,
+                "slots": [
+                    {
+                        "id": row.id,
+                        "weekday": row.weekday,
+                        "start_time": row.start_time,
+                        "end_time": row.end_time,
+                    }
+                    for row in rows
+                ],
+            }
+        )
+
+    slots = request.data.get("slots")
+    if not isinstance(slots, list):
+        return Response({"detail": "slots يجب أن تكون قائمة"}, status=400)
+    cleaned = []
+    for item in slots:
+        try:
+            weekday = int(item.get("weekday"))
+            start = item.get("start_time")
+            end = item.get("end_time")
+            if isinstance(start, str):
+                start = datetime_time_from(start)
+            if isinstance(end, str):
+                end = datetime_time_from(end)
+        except (TypeError, ValueError):
+            return Response({"detail": "وقت غير صالح"}, status=400)
+        if weekday < 0 or weekday > 6 or not start or not end or end <= start:
+            return Response({"detail": "وقت غير صالح"}, status=400)
+        cleaned.append({"weekday": weekday, "start_time": start, "end_time": end})
+
+    with transaction.atomic():
+        AdminClosedWindow.objects.filter(teacher=teacher, week_start=week).delete()
+        AdminClosedWindow.objects.bulk_create(
+            [AdminClosedWindow(teacher=teacher, week_start=week, **item) for item in cleaned]
+        )
+    return Response({"week": week.isoformat(), "teacher": teacher.id, "saved": len(cleaned)})
+
+
+def datetime_time_from(value):
+    from datetime import time as time_cls
+
+    parts = str(value).strip().split(":")
+    hour = int(parts[0])
+    minute = int(parts[1]) if len(parts) > 1 else 0
+    return time_cls(hour, minute)
 
 
 @api_view(["GET"])

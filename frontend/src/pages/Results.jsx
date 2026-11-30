@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import client from "../api/client";
+import OpenExams from "../components/OpenExams";
 import {
   getSubjectTheme,
   resolveSubjectKey,
@@ -153,6 +154,8 @@ export default function Results() {
         </div>
       </div>
 
+      <OpenExams />
+
       <div className="filter">
         <div className="row">
           <b style={{ fontSize: 17 }}>الفترة:</b>
@@ -170,7 +173,7 @@ export default function Results() {
           </div>
         </div>
         <span className="mut sm">
-          الفلتر بيغيّر كل الأرقام في الصفحة · التجميعات مش داخلة في التحليل
+          الفلتر يغيّر كل الأرقام في الصفحة · التجميعات غير داخلة في التحليل
         </span>
       </div>
 
@@ -300,7 +303,10 @@ export default function Results() {
                       const key = resolveSubjectKey(row);
                       return (
                         <tr key={row.lesson_id}>
-                          <td>{row.lesson_title}</td>
+                          <td>
+                            {row.lesson_title}
+                            {row.easy_gold_done ? " ✓" : ""}
+                          </td>
                           <td>
                             <span className={`pill p-subj ${subjectClass(key)}`}>
                               {row.subject_name}

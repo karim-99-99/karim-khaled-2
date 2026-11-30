@@ -217,7 +217,7 @@ def _release_status(*, lesson, subject_id, groups, group_id, has_tasks, now):
             "tone": "o",
             "code": "released_partial",
             "label": f"ظهرت لـ {left} — {right} بعد {_fmt_ar_time(soon.end_time)} اليوم"
-            if soon.end_time.date() == to_riyadh(now).date()
+            if to_riyadh(soon.end_time).date() == to_riyadh(now).date()
             else f"ظهرت لـ {left} — {right} بعد حصة {_fmt_ar_session(soon.start_time)}",
         }
     if upcoming:

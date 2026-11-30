@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { canTeachSubject, filterSubjectsForUser } from "../auth/teacherScope";
 import client from "../api/client";
+import OpenExams from "../components/OpenExams";
 import { getSubjectTheme, resolveSubjectKey, subjectClass } from "../theme/subjects";
 import "../styles/exams-exact.css";
 
@@ -192,6 +193,7 @@ export default function TestsPage() {
   return (
     <div className="exams-exact">
       <h1>الاختبارات</h1>
+      <OpenExams />
 
       {loading && <div className="spinner">جاري التحميل…</div>}
 

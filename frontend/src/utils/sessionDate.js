@@ -121,6 +121,24 @@ export function formatSessionWhen(iso, { withWeekday = true } = {}) {
 
 const ARAB_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
+/** Value for <input type="datetime-local"> in Asia/Riyadh, not UTC. */
+export function toDatetimeLocalValue(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 16);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const get = (type) => parts.find((p) => p.type === type)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
 export function toArabicDigits(value) {
   return String(value ?? "").replace(/\d/g, (digit) => ARAB_DIGITS[digit] || digit);
 }

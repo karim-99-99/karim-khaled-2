@@ -1,4 +1,5 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.test import TestCase
 from django.utils import timezone
@@ -151,6 +152,139 @@ class DailyTasksPageAPITests(TestCase):
         self.assertEqual(
             StudentPracticeAnswer.objects.filter(student=self.student).count(), 2
         )
+
+    def test_class_that_ends_after_midnight_stays_on_its_start_day(self):
+        from core.time_rules import to_riyadh
+
+        riyadh = ZoneInfo("Asia/Riyadh")
+        today = to_riyadh(timezone.now()).date()
+        yesterday = today - timedelta(days=1)
+        start = datetime.combine(yesterday, time(22, 30), tzinfo=riyadh)
+        self.session.start_time = start
+        self.session.duration_minutes = 120
+        self.session.save(update_fields=["start_time", "duration_minutes"])
+
+        self.client.force_authenticate(user=self.student)
+        page = self.client.get("/api/daily-tasks/")
+        self.assertEqual(page.status_code, 200, page.data)
+        self.assertEqual(page.data["today"], today.isoformat())
+        self.assertEqual(page.data["today_total"], 0)
+        row = next(p for p in page.data["past"] if p["date"] == yesterday.isoformat())
+        self.assertGreaterEqual(row["total"], 1)
+
+    def test_easy_gold_only_finishes_collection_task(self):
+        from assessments.models import CollectionQuestion
+
+        def make(text, difficulty, tier):
+            return CollectionQuestion.objects.create(
+                subject=self.subject,
+                lesson=self.lesson,
+                created_by=self.admin,
+                text=text,
+                options=[{"key": "أ", "text": "1"}, {"key": "ب", "text": "2"}],
+                correct_answer="أ",
+                difficulty=difficulty,
+                teacher_tier=tier,
+                needs_review=False,
+            )
+
+        gold = [
+            make("سهل ذهبي 1", "easy", "gold"),
+            make("سهل ذهبي 2", "easy", "gold"),
+        ]
+        make("صعب ذهبي", "hard", "gold")
+        make("سهل فضي", "easy", "silver")
+
+        self.client.force_authenticate(user=self.student)
+        page = self.client.get("/api/daily-tasks/")
+        col = next(t for t in page.data["today_tasks"] if t["type"] == "collection")
+        self.assertEqual(col["question_count"], 2)
+        self.assertFalse(col["is_done"])
+
+        self.client.post(
+            "/api/practice-answers/",
+            {
+                "kind": "collection",
+                "question_id": gold[0].id,
+                "selected_answer": "أ",
+            },
+            format="json",
+        )
+        page = self.client.get("/api/daily-tasks/")
+        col = next(t for t in page.data["today_tasks"] if t["type"] == "collection")
+        self.assertFalse(col["is_done"])
+
+        self.client.post(
+            "/api/practice-answers/",
+            {
+                "kind": "collection",
+                "question_id": gold[1].id,
+                "selected_answer": "ب",
+            },
+            format="json",
+        )
+        page = self.client.get("/api/daily-tasks/")
+        col = next(t for t in page.data["today_tasks"] if t["type"] == "collection")
+        self.assertTrue(col["is_done"])
+
+    def test_collection_exam_answers_finish_easy_gold_task(self):
+        from assessments.models import CollectionQuestion
+
+        CollectionQuestion.objects.create(
+            subject=self.subject,
+            lesson=self.lesson,
+            created_by=self.admin,
+            text="سهل ذهبي",
+            options=[{"key": "أ", "text": "1"}, {"key": "ب", "text": "2"}],
+            correct_answer="أ",
+            difficulty="easy",
+            teacher_tier="gold",
+            needs_review=False,
+        )
+        CollectionQuestion.objects.create(
+            subject=self.subject,
+            lesson=self.lesson,
+            created_by=self.admin,
+            text="صعب",
+            options=[{"key": "أ", "text": "1"}, {"key": "ب", "text": "2"}],
+            correct_answer="أ",
+            difficulty="hard",
+            teacher_tier="gold",
+            needs_review=False,
+        )
+        self.client.force_authenticate(user=self.student)
+        started = self.client.post(
+            "/api/exams/simulator/",
+            {
+                "subjects": [self.subject.id],
+                "lessons": [self.lesson.id],
+                "take_all": True,
+                "mode": "collection",
+                "levels": ["easy"],
+                "tiers": ["gold"],
+                "review_mode": "immediate",
+            },
+            format="json",
+        )
+        self.assertEqual(started.status_code, 201, started.data)
+        self.assertEqual(len(started.data["questions"]), 1)
+        exam_id = started.data["exam"]["id"]
+        saved = self.client.post(
+            f"/api/exams/{exam_id}/answer/",
+            {
+                "answer_id": started.data["questions"][0]["answer_id"],
+                "selected": "أ",
+            },
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        page = self.client.get("/api/daily-tasks/")
+        col = next(t for t in page.data["today_tasks"] if t["type"] == "collection")
+        self.assertTrue(col["is_done"])
+        done = self.client.get(
+            f"/api/collection-completion/?subject={self.subject.id}"
+        )
+        self.assertIn(self.lesson.id, done.data["lessons"])
 
     def test_streak_breaks_on_late_day(self):
         from assessments.daily_tasks import _day_status, _streak

@@ -275,7 +275,7 @@ export default function LessonDetail() {
         </div>
       </div>
 
-      <div className="hero">
+      <div className="hero plain-hero">
         <img src={logo} alt="" />
         <span className="sep" />
         <div>

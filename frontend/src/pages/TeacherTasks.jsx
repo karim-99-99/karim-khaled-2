@@ -380,8 +380,8 @@ export default function TeacherTasks() {
             <div>
               <h2>دروس التأسيس ({lessons.length})</h2>
               <div className="sub">
-                الواجبات بتتربط تلقائي من عناوين الدرس · اختار التجميعات ورتّبها · التعديل على
-                &quot;الافتراضي&quot; يطبَّق على كل المجموعات اللي مش متخصصة
+                تُربط الواجبات تلقائيًا من عناوين الدرس · اختر التجميعات ورتّبها · التعديل على
+                &quot;الافتراضي&quot; يُطبَّق على كل المجموعات غير المخصصة
               </div>
             </div>
             <div className="counts">
@@ -404,7 +404,7 @@ export default function TeacherTasks() {
                       {row.session_label || ""}
                       {row.collection_count
                         ? ` · ${row.collection_count} تجميعة`
-                        : " · مفيش مهام"}
+                        : " · لا توجد مهام"}
                     </div>
                   </div>
                   {canEdit && (
@@ -448,7 +448,7 @@ export default function TeacherTasks() {
                     <div className="meta">
                       {row.homework_count || row.collection_count
                         ? `${row.homework_count} واجب · ${row.collection_count} تجميعة · ${qTotal} سؤال`
-                        : "الطلاب مش هيشوفوا مهام يوم الحصة دي"}
+                        : "لن تظهر للطلاب مهام يوم هذه الحصة"}
                     </div>
                   </div>
                   <div className="counts">
@@ -499,7 +499,7 @@ export default function TeacherTasks() {
                   : "الافتراضي · كل المجموعات"}
               </div>
               <div className="sub" style={{ margin: "10px 0" }}>
-                📚 اختار تجميعة رئيسية كاملة أو عناوين فرعية منها
+                📚 اختر تجميعة رئيسية كاملة أو عناوين فرعية منها
               </div>
               <input
                 className="search"
@@ -593,9 +593,9 @@ export default function TeacherTasks() {
                 افتح درساً واضغط &quot;+ إضافة تجميعة&quot; لاختيار من شجرة التجميعات.
               </div>
               <div className="ovr" style={{ margin: "16px 0 0", display: "block" }}>
-                <b>💡 لما تختار مجموعة من فوق</b>
+                <b>💡 عند اختيار مجموعة من الأعلى</b>
                 <br />
-                تقدر تغيّر مهام أي درس لها بس، وتضيف مهام لحصصها الإضافية. وزرار &quot;رجوع
+                يمكنك تغيير مهام أي درس لها فقط، وإضافة مهام لحصصها الإضافية. وزر &quot;رجوع
                 للافتراضي&quot; يلغي التخصيص.
               </div>
               {!canEdit && (

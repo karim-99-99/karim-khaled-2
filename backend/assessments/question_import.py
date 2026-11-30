@@ -257,13 +257,21 @@ def decode_txt(data: bytes):
 # Structured Arabic question format parser
 # ---------------------------------------------------------------------------
 
-_Q_START = re.compile(r"^\s*س(?:ؤال)?\s*\d*\s*[:：.\-\)]\s*(.*)$")
-_OPTION = re.compile(r"^\s*([أاإبجدهـو]|[a-hA-H]|[١٢٣٤٥٦]|[1-6])\s*[\)\-.:\/؍]\s+?(.*)$")
+_Q_START = re.compile(
+    r"^\s*(?:السؤال|سؤال|س|question|q)\s*\d*\s*[:：.\-\)]\s*(.*)$",
+    re.IGNORECASE,
+)
+_NUMBERED_Q = re.compile(r"^\s*(\d{1,3})\s*[\)\.\:\-]\s+(.+)$")
+_OPTION = re.compile(
+    r"^\s*(?:[\(\[]\s*)?([أاإبجدهـو]|[a-hA-H]|[١٢٣٤٥٦]|[1-6])\s*[\)\]\-.:\/؍]\s*(.*)$"
+)
 _META = re.compile(
     r"^\s*(الإجابة الصحيحة|الاجابة الصحيحة|الإجابة|الاجابة|جواب|الجواب|"
-    r"السنة|سنة|التاريخ|العام|الصعوبة|المستوى|المستوي|"
+    r"correct answer|answer|correct|"
+    r"السنة|سنة|التاريخ|العام|الصعوبة|المستوى|المستوي|difficulty|"
     r"الترشيح|ترشيح|ترشيح المدرس|ترشيحات المدرسين|"
-    r"الشرح|شرح|التعليل|فيديو|الفيديو)\s*[:：]\s*(.*)$"
+    r"الشرح|شرح|التعليل|explanation|فيديو|الفيديو|video)\s*[:：]\s*(.*)$",
+    re.IGNORECASE,
 )
 
 _DIFFICULTY_MAP = {
@@ -315,11 +323,41 @@ _META_CANON = {
     "التعليل": "explanation",
     "فيديو": "video",
     "الفيديو": "video",
+    "video": "video",
     "الترشيح": "tier",
     "ترشيح": "tier",
     "ترشيح المدرس": "tier",
     "ترشيحات المدرسين": "tier",
+    "answer": "answer",
+    "correct": "answer",
+    "correct answer": "answer",
+    "explanation": "explanation",
+    "difficulty": "difficulty",
 }
+
+
+def _prepare_line(raw):
+    """Strip AI markdown and treat a check or bold option as the correct one."""
+    line = (raw or "").strip()
+    line = re.sub(r"^\s*[-•]\s+", "", line)
+    starred = bool(re.match(r"^\*\*.+\*\*$", line))
+    line = line.replace("**", "").replace("__", "").strip()
+    if any(mark in line for mark in ("✓", "✅", "(صحيح)", "(الإجابة الصحيحة)")):
+        starred = True
+        for mark in ("✓", "✅", "(صحيح)", "(الإجابة الصحيحة)"):
+            line = line.replace(mark, "")
+    if re.search(r"\(correct\)", line, re.IGNORECASE):
+        starred = True
+        line = re.sub(r"\(correct\)", "", line, flags=re.IGNORECASE)
+    return line.strip(), starred
+
+
+def _has_letter_option(block):
+    for opt in block.get("options") or []:
+        key = (opt.get("raw_key") or "").strip()
+        if key and not key.isdigit() and key not in "١٢٣٤٥٦":
+            return True
+    return False
 
 
 def _answer_index(raw):
@@ -353,29 +391,38 @@ def parse_question_blocks(lines):
     current = None
 
     for idx, raw in enumerate(lines, start=1):
-        line = (raw or "").strip()
-        if not line:
+        if not (raw or "").strip():
             if current is not None:
                 blocks.append(current)
                 current = None
             continue
 
+        line, force_star = _prepare_line(raw)
+        if not line:
+            continue
+
         q_match = _Q_START.match(line)
-        if q_match:
+        numbered = _NUMBERED_Q.match(line)
+        start_numbered = numbered and (
+            current is None or _has_letter_option(current)
+        )
+        if q_match or start_numbered:
             if current is not None:
                 blocks.append(current)
             current = _new_block(idx)
-            current["text"] = q_match.group(1).strip()
+            current["text"] = (
+                q_match.group(1) if q_match else numbered.group(2)
+            ).strip()
             current["_last"] = "text"
             continue
 
         if current is None:
-            # Anything before the first "س:" (instructions, headings) is skipped.
+            # Anything before the first question (instructions, headings) is skipped.
             continue
 
         meta = _META.match(line)
         if meta:
-            key = _META_CANON.get(meta.group(1))
+            key = _META_CANON.get(meta.group(1).strip().lower())
             value = meta.group(2).strip()
             if key == "answer":
                 current["answer_raw"] = value
@@ -400,10 +447,12 @@ def parse_question_blocks(lines):
         opt = _OPTION.match(line)
         if opt:
             text = opt.group(2).strip()
-            starred = "*" in text
+            starred = force_star or "*" in text
             if starred:
                 text = text.replace("*", "").strip()
-            current["options"].append({"text": text, "starred": starred})
+            current["options"].append(
+                {"text": text, "starred": starred, "raw_key": opt.group(1)}
+            )
             current["_last"] = "option"
             continue
 

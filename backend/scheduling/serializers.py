@@ -3,7 +3,10 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from rest_framework import serializers
 
-from .models import Session, SessionAttendance, TeacherAvailability
+from core.time_rules import RIYADH
+
+from .models import AdminClosedWindow, Session, SessionAttendance, TeacherAvailability
+from .weeks import saturday_of
 
 
 class SessionSerializer(serializers.ModelSerializer):
@@ -17,6 +20,9 @@ class SessionSerializer(serializers.ModelSerializer):
     bbb_configured = serializers.SerializerMethodField()
     join_mode = serializers.SerializerMethodField()
     is_extra = serializers.BooleanField(read_only=True)
+    # datetime-local has no offset. Always read and write it as Asia/Riyadh,
+    # so a class entered for today is not stored as the next Riyadh day.
+    start_time = serializers.DateTimeField(default_timezone=RIYADH)
     lesson_title = serializers.CharField(source="lesson.title", read_only=True, default="")
 
     class Meta:
@@ -268,20 +274,16 @@ class SessionSerializer(serializers.ModelSerializer):
                     continue
                 raise serializers.ValidationError({"start_time": msg})
 
-        # Session must sit entirely inside one teacher availability window (Task 29).
+        # The class must sit inside this week's saved windows, and outside admin closures.
         if teacher_id:
             from core.time_rules import to_riyadh
 
             local_start = to_riyadh(start) or start
             local_end = to_riyadh(end) or end
             weekday = local_start.weekday()
+            week = saturday_of(local_start.date())
             st = local_start.time().replace(second=0, microsecond=0)
             et = local_end.time().replace(second=0, microsecond=0)
-            slots = list(
-                TeacherAvailability.objects.filter(
-                    teacher_id=teacher_id, weekday=weekday
-                ).order_by("start_time")
-            )
             day_names = (
                 "الاثنين",
                 "الثلاثاء",
@@ -299,24 +301,39 @@ class SessionSerializer(serializers.ModelSerializer):
                 h12 = h % 12 or 12
                 return f"{h12}:{m:02d} {suffix}"
 
+            closed = list(
+                AdminClosedWindow.objects.filter(
+                    teacher_id=teacher_id, week_start=week, weekday=weekday
+                )
+            )
+            blocked = any(row.start_time < et and row.end_time > st for row in closed)
+            if blocked:
+                raise serializers.ValidationError(
+                    {
+                        "start_time": (
+                            f"هذا الوقت مغلق من الإدارة يوم {day_label} في هذا الأسبوع."
+                        )
+                    }
+                )
+
+            week_slots = TeacherAvailability.objects.filter(
+                teacher_id=teacher_id, week_start=week
+            )
+            slots = list(week_slots.filter(weekday=weekday).order_by("start_time"))
             if not slots:
-                # No windows at all → admin cannot place any class for this teacher.
-                any_slots = TeacherAvailability.objects.filter(
-                    teacher_id=teacher_id
-                ).exists()
-                if not any_slots:
+                if not week_slots.exists():
                     raise serializers.ValidationError(
                         {
                             "start_time": (
-                                "المدرس مش متاح في الوقت ده · "
-                                "ما عندوش مواعيد متاحة محفوظة. خلّيه يحدّد مواعيده أولاً."
+                                "المدرس لم يحدد مواعيده لهذا الأسبوع. "
+                                "يحدد كل أسبوع على حدة."
                             )
                         }
                     )
                 raise serializers.ValidationError(
                     {
                         "start_time": (
-                            f"المدرس مش متاح في الوقت ده · مفيش فترات يوم {day_label}."
+                            f"المدرس غير متاح في هذا الوقت · لا توجد فترات يوم {day_label}."
                         )
                     }
                 )
@@ -328,7 +345,7 @@ class SessionSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {
                         "start_time": (
-                            f"المدرس مش متاح في الوقت ده · فتراته يوم {day_label}: {windows}"
+                            f"المدرس غير متاح في هذا الوقت · فتراته يوم {day_label}: {windows}"
                         )
                     }
                 )
@@ -338,7 +355,8 @@ class SessionSerializer(serializers.ModelSerializer):
 class TeacherAvailabilitySerializer(serializers.ModelSerializer):
     class Meta:
         model = TeacherAvailability
-        fields = ["id", "weekday", "start_time", "end_time"]
+        fields = ["id", "week_start", "weekday", "start_time", "end_time"]
+        read_only_fields = ["id", "week_start"]
 
     def validate(self, attrs):
         weekday = attrs.get("weekday", getattr(self.instance, "weekday", None))

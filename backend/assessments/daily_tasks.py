@@ -65,7 +65,12 @@ def _question_ids_for_task(item: dict) -> list[int]:
         )
     main_id = item.get("collection_lesson_id")
     sub_id = item.get("collection_sub_lesson_id")
-    qs = CollectionQuestion.objects.filter(lesson_id=main_id, needs_review=False)
+    qs = CollectionQuestion.objects.filter(
+        lesson_id=main_id,
+        needs_review=False,
+        difficulty=CollectionQuestion.Difficulty.EASY,
+        teacher_tier=CollectionQuestion.TeacherTier.GOLD,
+    )
     if sub_id:
         qs = qs.filter(sub_lesson_id=sub_id)
     return list(qs.values_list("id", flat=True))
@@ -87,6 +92,7 @@ def enrich_task_completion(item: dict, answered: dict, deadline: datetime | None
     kind = item["type"]
     qids = _question_ids_for_task(item)
     item["question_ids"] = qids
+    item["question_count"] = len(qids)
     if not qids:
         item["is_done"] = False
         item["answered_count"] = 0
@@ -177,7 +183,8 @@ def _day_bucket(ended_sessions, answered, now):
     """Map Riyadh date → {sessions, tasks, subjects}."""
     days = {}
     for s, idx in ended_sessions:
-        local = to_riyadh(s.end_time)
+        # The class day is the Riyadh date it STARTS, even if it ends after midnight.
+        local = to_riyadh(s.start_time)
         if local is None:
             continue
         d = local.date()
@@ -336,12 +343,12 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
 
     remaining = today_total - today_done
     if today_total == 0:
-        message = "لا مهام اليوم — هتظهر بعد حصتك الجاية"
+        message = "لا مهام اليوم — ستظهر بعد حصتك القادمة"
     elif remaining == 0:
-        message = "خلّصت مهام اليوم 🎉"
+        message = "أتممت مهام اليوم 🎉"
     else:
         subj = subject_today or "اليوم"
-        message = f"مادة اليوم {subj} · باقي لك {remaining} مهام — كمّل وحافظ على سلسلتك 💪"
+        message = f"مادة اليوم {subj} · تبقّى لك {remaining} مهام — أكمل وحافظ على سلسلتك 💪"
 
     return {
         "today": today.isoformat(),

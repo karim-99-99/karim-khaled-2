@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import client from "../api/client";
 import AnswerVerdictFlash from "../components/AnswerVerdictFlash";
 import BackToCourses from "../components/BackToCourses";
@@ -62,6 +62,10 @@ export default function TestRunner() {
 
   useEffect(() => {
     client.get(`/exams/${examId}/`).then((res) => {
+      if (res.data.exam?.status && res.data.exam.status !== "in_progress") {
+        navigate(`/results/${examId}`, { replace: true });
+        return;
+      }
       setPayload(res.data);
       const restored = {};
       res.data.questions.forEach((q) => {
@@ -74,7 +78,7 @@ export default function TestRunner() {
       setIdx(Math.min(Math.max(0, last), maxIdx));
       resumeReady.current = true;
     });
-  }, [examId]);
+  }, [examId, navigate]);
 
   // Persist resume cursor (debounced) while in progress (not during break).
   useEffect(() => {
@@ -89,6 +93,8 @@ export default function TestRunner() {
     }, 400);
     return () => {
       if (saveCursorTimer.current) clearTimeout(saveCursorTimer.current);
+      if (!resumeReady.current || payload?.exam?.status !== "in_progress") return;
+      client.patch(`/exams/${examId}/`, { last_question_index: idx }).catch(() => {});
     };
   }, [idx, examId, payload?.exam?.id, payload?.exam?.status, payload?.exam?.break_pending]);
 
@@ -209,6 +215,15 @@ export default function TestRunner() {
     setFeedback(null);
     setShowVideo(false);
     setShowExplainVideo(false);
+  }
+
+  async function leaveExam() {
+    try {
+      await client.patch(`/exams/${examId}/`, { last_question_index: idx });
+    } catch {
+      /* leave anyway; answers already saved per question */
+    }
+    navigate("/tests");
   }
 
   async function finish(timedOut = false) {
@@ -363,11 +378,11 @@ export default function TestRunner() {
             </div>
           </div>
           <h2>
-            خلصت القسم {currentSection + 1} من {sections.length || "—"} 👏
+            أتممت القسم {currentSection + 1} من {sections.length || "—"} 👏
           </h2>
           <p>
-            خد نفسك — القسم التالي هيبدأ تلقائيًا بعد انتهاء الاستراحة (5 دقائق كحد أقصى).
-            مش هتقدر ترجع للقسم اللي خلص.
+            استرح قليلًا — يبدأ القسم التالي تلقائيًا بعد انتهاء الاستراحة (5 دقائق كحد أقصى).
+            لن تتمكن من الرجوع إلى القسم الذي انتهى.
           </p>
           <button type="button" className="btn btn-primary" onClick={continueSection}>
             متابعة القسم التالي{nextLabel ? ` (${nextLabel})` : ""} ←
@@ -471,9 +486,9 @@ export default function TestRunner() {
           <span style={{ color: "var(--text-muted)", fontSize: 13 }}>مدة مفتوحة</span>
         )}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link to="/courses" className="btn btn-ghost btn-sm">
-            الخروج للدورات
-          </Link>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={leaveExam}>
+            حفظ والخروج
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -484,7 +499,7 @@ export default function TestRunner() {
           </button>
         </div>
       </div>
-      <div style={{ height: 5, background: "var(--border)", borderRadius: 4, marginBottom: 12 }}>
+        <div style={{ height: 5, background: "var(--border)", borderRadius: 4, marginBottom: 12 }}>
         <div
           style={{
             height: "100%",
@@ -494,6 +509,11 @@ export default function TestRunner() {
           }}
         />
       </div>
+      {isCollection && questions.length > 0 && answeredCount === questions.length && (
+        <div className="banner" style={{ marginBottom: 12 }}>
+          أتممت التجميعة ✓
+        </div>
+      )}
 
       <button
         type="button"

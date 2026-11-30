@@ -206,7 +206,7 @@ export default function TeacherQuestionForm({
                 ))}
               </select>
               <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 6 }}>
-                تقدر تضيف السؤال على الفصل، أو تصنّفه يدوياً لأي عنوان فرعي موجود تحت هذا الدرس.
+                يمكنك إضافة السؤال إلى الفصل، أو تصنيفه يدويًا لأي عنوان فرعي موجود تحت هذا الدرس.
               </p>
             </div>
           )}

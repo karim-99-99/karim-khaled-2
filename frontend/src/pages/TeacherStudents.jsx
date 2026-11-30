@@ -167,7 +167,7 @@ export default function TeacherStudents() {
                             fontSize: 12.5,
                           }}
                         >
-                          اتبعت ✓
+                          أُرسل ✓
                         </span>
                       ) : (
                         <button
@@ -187,7 +187,7 @@ export default function TeacherStudents() {
         </div>
         {shown.length === 0 && (
           <p style={{ padding: 20, color: "var(--text-muted)" }}>
-            {filter === "late" ? "مفيش متأخرين 👏" : "لا طلاب في هذا الفلتر."}
+            {filter === "late" ? "لا يوجد متأخرون 👏" : "لا طلاب في هذا الفلتر."}
           </p>
         )}
       </div>

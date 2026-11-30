@@ -36,7 +36,7 @@ export const BUSINESS = {
   social: {
     whatsapp: "https://wa.me/201505688548",
     instagram: "#",
-    tiktok: "#",
+    tiktok: "https://www.tiktok.com/@maramedu0",
     telegram: "#",
     x: "#",
   },

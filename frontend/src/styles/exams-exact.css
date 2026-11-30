@@ -21,7 +21,7 @@
 .exams-exact .lbl a{color:var(--blue);font-size:14px}
 .exams-exact .subs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch}
 .exams-exact .sub{position:relative;border:2px solid #edf0f6;border-radius:16px;padding:18px 12px 14px;text-align:center;background:#fff;min-height:150px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box}
-.exams-exact .sub img{height:100px;width:100%;max-width:140px;object-fit:contain;object-position:center;display:block;margin:0 auto}
+.exams-exact .sub img{height:120px;width:auto;max-width:100%;object-fit:contain;object-position:center;display:block;margin:0 auto}
 .exams-exact .sub.on{border-color:var(--c);background:var(--bg);box-shadow:0 6px 16px rgba(0,0,0,.06)}
 .exams-exact .chk{position:absolute;top:10px;left:10px;width:24px;height:24px;border-radius:50%;border:2px solid #d5dae5;background:#fff;display:grid;place-items:center}
 .exams-exact .sub.on .chk{background:var(--c);border-color:var(--c)}

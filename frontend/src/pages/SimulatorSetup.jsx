@@ -499,7 +499,7 @@ export default function SimulatorSetup() {
                   <span className="step">2</span>الترشيح
                 </h3>
               </div>
-              <div className="hint" style={{ marginBottom: 8 }}>اختار واحد أو أكتر</div>
+              <div className="hint" style={{ marginBottom: 8 }}>اختر واحدًا أو أكثر</div>
               <div className="seg">
                 {TEACHER_TIERS.map((t) => (
                   <span
@@ -710,7 +710,7 @@ export default function SimulatorSetup() {
                 >
                   <div className="grow">
                     <b>كل الأسئلة المختارة</b>
-                    <small>كل أسئلة الدروس اللي اخترتها</small>
+                    <small>كل أسئلة الدروس التي اخترتها</small>
                   </div>
                 </div>
               </div>
@@ -792,7 +792,7 @@ export default function SimulatorSetup() {
                   <span className="step">6</span>الترشيح
                 </h3>
               </div>
-              <div className="hint" style={{ marginBottom: 8 }}>اختار واحد أو أكتر</div>
+              <div className="hint" style={{ marginBottom: 8 }}>اختر واحدًا أو أكثر</div>
               <div className="seg">
                 {TEACHER_TIERS.map((t) => (
                   <span

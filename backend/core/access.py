@@ -1,9 +1,10 @@
 """Free-tier / full-content access helpers.
 
 Until an admin activates a student (grants a subscription) — or the student
-subscribes themselves — they may browse the site but only:
-  - watch the first lesson of each subject
-  - answer the first FREE_TIER_QUESTION_LIMIT questions
+subscribes themselves — they may browse the site but only the first lesson
+of each subject, and that lesson is complete: foundation, homework, and
+collections. Later lessons stay locked. FREE_TIER_QUESTION_LIMIT still caps
+teacher tests, which are not part of the free first lesson.
 """
 
 from django.conf import settings

@@ -359,8 +359,8 @@ export default function RateClass() {
           <div>
             <b>تم حفظ التقييم</b>
             <div className="mut">
-              اتبعت تقرير لـ {delivery.sent || 0} أولياء أمور على تليجرام
-              {delivery.no_parent ? ` · ${delivery.no_parent} طالب ولي أمره مش مربوط` : ""}
+              أُرسل تقرير إلى {delivery.sent || 0} أولياء أمور على تليجرام
+              {delivery.no_parent ? ` · ${delivery.no_parent} طالب لم يُربط ولي أمره` : ""}
               {delivery.failed ? ` · فشل ${delivery.failed}` : ""}
             </div>
           </div>

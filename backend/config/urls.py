@@ -24,7 +24,11 @@ from accounts.views import (
     set_user_role,
     teacher_list,
 )
-from assessments.practice_views import DailyTasksPageView, PracticeAnswerView
+from assessments.practice_views import (
+    CollectionCompletionView,
+    DailyTasksPageView,
+    PracticeAnswerView,
+)
 from core.landing_public import landing_stats
 from assessments.task_links import (
     TeacherTasksBoardView,
@@ -41,6 +45,7 @@ from assessments.views import (
     ExamDetailView,
     ExamReviewView,
     FinishView,
+    OpenExamsView,
     HomeworkQuestionViewSet,
     MyResultsView,
     StartSimulatorView,
@@ -70,6 +75,7 @@ from core.views import (
 from groups.views import AdminGroupViewSet, TeacherGroupViewSet
 from scheduling.views import (
     SessionViewSet,
+    admin_closed_windows,
     session_rate,
     teacher_availability,
     teacher_classes,
@@ -137,6 +143,7 @@ api_patterns = [
     path("collection-questions/import/", ImportCollectionQuestionsView.as_view()),
     path("homework-questions/import/", ImportHomeworkQuestionsView.as_view()),
     # Exams
+    path("exams/open/", OpenExamsView.as_view()),
     path("exams/simulator/", StartSimulatorView.as_view()),
     path("exams/simulator/options/", simulator_options),
     path("exams/teacher/", StartTeacherTestView.as_view()),
@@ -157,6 +164,7 @@ api_patterns = [
     path("my-homework/", StudentHomeworkView.as_view()),
     path("daily-tasks/", DailyTasksPageView.as_view()),
     path("practice-answers/", PracticeAnswerView.as_view()),
+    path("collection-completion/", CollectionCompletionView.as_view()),
     # Billing
     path("subscription/", my_subscription),
     path("subscription/plans/", subscription_plans),
@@ -164,6 +172,7 @@ api_patterns = [
     # Teacher scheduling helpers
     path("teacher/assignments/", teacher_assignments),
     path("teacher/availability/", teacher_availability),
+    path("admin/closed-windows/", admin_closed_windows),
     path("teacher/home/", teacher_home),
     path("teacher/classes/", teacher_classes),
     path(

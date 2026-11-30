@@ -72,8 +72,8 @@ body {
 .logo-img {
   height: auto;
   width: auto;
-  max-width: 210px;
-  max-height: 64px;
+  max-width: 220px;
+  max-height: 76px;
   object-fit: contain;
   object-position: center;
   background: transparent;
@@ -85,7 +85,7 @@ body {
 }
 
 html[data-subject] .logo-img {
-  max-height: 58px;
+  max-height: 76px;
   max-width: 220px;
 }
 

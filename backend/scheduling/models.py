@@ -107,8 +107,6 @@ class Session(models.Model):
     def compute_status(self, now=None):
         """Derive status from the clock so «مباشر» cannot stick after the session ends."""
         now = now or timezone.now()
-        if self.status == self.Status.DONE:
-            return self.Status.DONE
         if now < self.start_time:
             return self.Status.SCHEDULED
         if now <= self.end_time:
@@ -126,10 +124,16 @@ def sync_session_statuses(queryset=None):
     """
     now = timezone.now()
     qs = queryset if queryset is not None else Session.objects.all()
-    rows = (
+    rows = list(
         qs.exclude(status=Session.Status.DONE)
         .filter(models.Q(start_time__lte=now) | models.Q(status=Session.Status.LIVE))
         .only("id", "start_time", "duration_minutes", "status")
+    )
+    # A rescheduled class must leave «منتهية» and show on the timetable again.
+    rows.extend(
+        Session.objects.filter(status=Session.Status.DONE, start_time__gt=now).only(
+            "id", "start_time", "duration_minutes", "status"
+        )
     )
     done_ids = []
     live_ids = []
@@ -162,13 +166,15 @@ class TeacherAvailability(models.Model):
         related_name="availability_slots",
         on_delete=models.CASCADE,
     )
+    # Saturday that starts this week (Asia/Riyadh). Each week is edited on its own.
+    week_start = models.DateField(null=True, blank=True, db_index=True)
     # Python weekday: Monday=0 … Sunday=6
     weekday = models.PositiveSmallIntegerField()
     start_time = models.TimeField()
     end_time = models.TimeField()
 
     class Meta:
-        ordering = ["weekday", "start_time", "id"]
+        ordering = ["week_start", "weekday", "start_time", "id"]
         verbose_name_plural = "teacher availabilities"
 
     def __str__(self):
@@ -189,6 +195,29 @@ class TeacherAvailability(models.Model):
         start = datetime.combine(date.min, self.start_time)
         end = datetime.combine(date.min, self.end_time)
         return (end - start).total_seconds() / 3600.0
+
+
+class AdminClosedWindow(models.Model):
+    """Times the admin closes for a teacher in one specific week."""
+
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="closed_windows",
+        on_delete=models.CASCADE,
+    )
+    week_start = models.DateField(db_index=True)
+    weekday = models.PositiveSmallIntegerField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+
+    class Meta:
+        ordering = ["week_start", "weekday", "start_time", "id"]
+
+    def __str__(self):
+        return (
+            f"{self.teacher_id} · {self.week_start} · "
+            f"{self.weekday} {self.start_time}-{self.end_time}"
+        )
 
 
 class SessionAttendance(models.Model):

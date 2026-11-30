@@ -8,21 +8,40 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem("access");
+    const token = localStorage.getItem("access") || localStorage.getItem("refresh");
     if (!token) {
       setLoading(false);
       return;
     }
+    const cached = localStorage.getItem("user");
+    if (cached) {
+      try {
+        setUser(JSON.parse(cached));
+      } catch {
+        localStorage.removeItem("user");
+      }
+    }
     client
       .get("/auth/me/")
-      .then((res) => setUser(res.data))
-      .catch(() => localStorage.clear())
+      .then((res) => {
+        setUser(res.data);
+        localStorage.setItem("user", JSON.stringify(res.data));
+      })
+      .catch((err) => {
+        if (err?.response?.status === 401) {
+          localStorage.removeItem("access");
+          localStorage.removeItem("refresh");
+          localStorage.removeItem("user");
+          setUser(null);
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
   async function acceptTokens(data) {
     localStorage.setItem("access", data.access);
     localStorage.setItem("refresh", data.refresh);
+    if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
     setUser(data.user);
     return data.user;
   }
@@ -44,7 +63,9 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
-    localStorage.clear();
+    localStorage.removeItem("access");
+    localStorage.removeItem("refresh");
+    localStorage.removeItem("user");
     setUser(null);
   }
 

@@ -6,9 +6,10 @@
 .lesson-exact .crumb i{font-style:normal;opacity:.5}
 .lesson-exact .backs{display:flex;gap:10px}
 .lesson-exact .back{background:#fff;border:1px solid var(--line);padding:9px 16px;border-radius:10px;font-size:14px;color:var(--gd);font-weight:600}
-.lesson-exact .hero{margin:16px 0 20px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 26px;display:flex;align-items:center;gap:22px;position:relative;overflow:hidden;box-shadow:0 12px 26px rgba(40,60,20,.07)}
+.lesson-exact .hero{margin:16px 0 20px;background:#fff;color:#16301c;border:1px solid var(--line);border-radius:20px;padding:18px 26px;display:flex;align-items:center;gap:22px;position:relative;overflow:visible;box-shadow:0 12px 26px rgba(40,60,20,.07)}
+html[data-subject] .lesson-exact .hero{background:#fff;color:#16301c;box-shadow:0 12px 26px rgba(40,60,20,.07)}
 .lesson-exact .hero::after{content:"";position:absolute;right:0;top:0;bottom:0;width:7px;background:var(--c-grad)}
-.lesson-exact .hero img{height:92px}
+.lesson-exact .hero img{height:auto;width:auto;max-height:140px;max-width:210px;object-fit:contain;object-position:center;flex:none;background:transparent}
 .lesson-exact .sep{width:1px;height:70px;background:var(--line)}
 .lesson-exact .hero small{background:var(--gl);color:var(--gd);font-weight:700;padding:4px 12px;border-radius:20px;font-size:13px}
 .lesson-exact .hero h1{font-size:30px;font-weight:800;color:var(--gd);margin-top:8px}

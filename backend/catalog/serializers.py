@@ -134,7 +134,7 @@ class LessonListSerializer(serializers.ModelSerializer):
             )
             label = f"يفتح يوم {local.day} {months[local.month]}"
             return label
-        return "الحصة لسه ما جاتش في جدول مجموعتك"
+        return "لم يُحدد موعد الحصة بعد في جدول مجموعتك"
 
     def get_sections_count(self, obj):
         if hasattr(obj, "_sections_count"):

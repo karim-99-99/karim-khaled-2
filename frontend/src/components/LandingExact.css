@@ -1,15 +1,25 @@
 .landing-exact{--y:#3fa3e0;--yd:#156eb0;--navy:#0d467d;--blue:#156eb0;--line:#edf0f6;--mu:#6b7280}
 .landing-exact .hero{
   position:relative;
-  height:700px;
+  height:640px;
   overflow:hidden;
-  background:url(/banner.png) left 33%/cover no-repeat;
+  display:block;
+  margin:0;
+  padding:0;
+  border-radius:0;
+  box-shadow:none;
+  color:var(--navy);
+  background:
+    linear-gradient(to left, rgba(255,255,255,.96) 0%, rgba(255,255,255,.88) 24%, rgba(255,255,255,.35) 42%, rgba(255,255,255,0) 56%),
+    url(/banner.png) left center / cover no-repeat;
 }
-.landing-exact .hin{position:relative;max-width:1180px;margin:auto;padding:80px 20px 0;color:var(--navy)}
+.landing-exact .hero::after{content:none;display:none}
+.landing-exact .hin{position:relative;z-index:2;max-width:1180px;margin:auto;padding:64px 36px 0;color:var(--navy)}
 .landing-exact .hin .tag{display:inline-block;background:#e8f3fb;border:1px solid #b9dcf3;color:#0d467d;font-weight:700;padding:6px 16px;border-radius:30px;font-size:14px}
-.landing-exact .hin h1{font-size:46px;font-weight:800;line-height:1.35;margin-top:18px;max-width:520px}
+.landing-exact .hin h1{font-size:42px;font-weight:800;line-height:1.35;margin-top:16px;max-width:430px}
 .landing-exact .hin h1 em{font-style:normal;color:#3fa3e0}
-.landing-exact .hin p{font-size:19px;color:#2b3b5c;margin-top:14px;max-width:470px;line-height:1.7}
+.landing-exact .hin h1 .keep{white-space:nowrap}
+.landing-exact .hin p{font-size:18px;color:#2b3b5c;margin-top:12px;max-width:400px;line-height:1.7}
 .landing-exact .cta{display:flex;gap:12px;margin-top:28px}
 .landing-exact .b1{background:linear-gradient(180deg,var(--y),var(--yd));color:#fff;font-weight:800;padding:16px 30px;border-radius:12px;font-size:17px;box-shadow:0 10px 24px rgba(63,163,224,.35)}
 .landing-exact .b2{border:1.5px solid var(--navy);color:var(--navy);font-weight:700;padding:16px 26px;border-radius:12px;font-size:17px;background:rgba(255,255,255,.6)}
@@ -42,7 +52,7 @@
 .landing-exact .subj{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
 .landing-exact .sc{background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 10px 24px rgba(20,33,61,.06);border-top:5px solid var(--c)}
 .landing-exact .sc-top{background:var(--bg);padding:18px;text-align:center}
-.landing-exact .sc-top img{height:110px}
+.landing-exact .sc-top img{height:140px;width:auto;max-width:100%;object-fit:contain;object-position:center}
 .landing-exact .sc-b{padding:18px}
 .landing-exact .free{font-size:12px;font-weight:800;color:var(--c);background:var(--bg);padding:4px 10px;border-radius:20px}
 .landing-exact .sc-b b{display:block;font-size:18px;margin:10px 0 8px}
@@ -59,7 +69,7 @@
 .landing-exact .pulse{width:9px;height:9px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 4px rgba(220,38,38,.18)}
 .landing-exact .mini{width:70px;height:6px;border-radius:6px;background:#fee2e2;overflow:hidden;margin-inline-start:4px}
 .landing-exact .mini i{display:block;height:100%;background:#dc2626}
-.landing-exact .trust{display:flex;gap:16px;margin-top:16px;font-size:14px;color:#1e3a6e;font-weight:700}
+.landing-exact .trust{display:none}
 .landing-exact .s-t{display:flex;gap:8px;align-items:baseline}
 .landing-exact .s-t b{color:#dc2626;font-size:16px}
 .landing-exact .s-t span{font-size:13px;color:var(--mu)}
@@ -159,6 +169,7 @@
  .landing-exact .steps .ar{display:none}
 }
 @media (max-width:700px){
+ .landing-exact{max-width:100%;overflow-x:clip}
  .landing-exact .hero{
    height:auto!important;
    background:linear-gradient(180deg,#ffffff 0%,#eef6fd 55%,#d7eaf9 100%)!important;
@@ -167,22 +178,22 @@
  .landing-exact .ribbon .rl{display:none}
  .landing-exact .ribbon .rs{display:inline}
  .landing-exact .ribbon{top:26px!important;left:-52px!important;width:200px!important;font-size:10.5px!important;padding:5px 0!important}
- .landing-exact .hin{padding:74px 18px 0!important;text-align:center}
- .landing-exact .hin .tag{font-size:12px!important;padding:5px 12px!important}
- .landing-exact .hin h1{font-size:30px!important;max-width:none!important;line-height:1.35!important;margin-top:12px!important}
- .landing-exact .hin p{font-size:15px!important;max-width:none!important;margin:10px auto 0!important;line-height:1.7!important}
+ .landing-exact .hin{width:100%;max-width:100%;box-sizing:border-box;padding:64px 16px 0!important;text-align:center}
+ .landing-exact .hin .tag{font-size:12px!important;padding:5px 12px!important;max-width:100%}
+ .landing-exact .hin h1{font-size:24px!important;max-width:100%!important;width:100%!important;box-sizing:border-box;line-height:1.45!important;margin:12px auto 0!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important;text-align:center!important}
+ .landing-exact .hin p{font-size:15px!important;max-width:100%!important;width:100%!important;box-sizing:border-box;margin:10px auto 0!important;line-height:1.7!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important;text-align:center!important}
  .landing-exact .cta{flex-direction:column;gap:10px!important;margin-top:20px!important}
  .landing-exact .cta a,.landing-exact .b1,.landing-exact .b2{text-align:center;padding:14px!important;font-size:16px!important;width:100%;box-sizing:border-box}
- .landing-exact .seats{margin:12px auto 0!important;font-size:13px!important;white-space:nowrap}
+ .landing-exact .seats{margin:12px auto 0!important;font-size:13px!important;white-space:normal;max-width:100%}
  .landing-exact .seats .mini{display:none}
  .landing-exact .mimg{
-   display:block;height:290px;margin:-6px -18px 0;
-   background:url(/banner.png) 8% 22%/auto 125% no-repeat;
-   -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 8%);
-   mask-image:linear-gradient(180deg,transparent 0,#000 8%);
+   display:block;height:220px;width:auto;margin:12px 0 0!important;
+   background:url(/banner.png) center 18%/cover no-repeat;
+   -webkit-mask-image:none;
+   mask-image:none;
  }
- .landing-exact .trust{justify-content:center;flex-wrap:wrap;gap:8px!important;margin:0 -18px!important;padding:12px 10px 50px;background:#0d467d;color:#fff!important;font-size:12px!important}
- .landing-exact .stats{grid-template-columns:1fr 1fr!important;margin:-34px 14px 0!important;border-radius:16px!important}
+ .landing-exact .trust{display:flex!important;justify-content:center;flex-wrap:wrap;gap:6px 12px!important;margin:0!important;width:100%;box-sizing:border-box;padding:12px 10px;background:#0d467d;color:#fff!important;font-size:12px!important}
+ .landing-exact .stats{grid-template-columns:1fr 1fr!important;margin:16px 14px 8px!important;border-radius:16px!important}
  .landing-exact .st{padding:14px 8px!important;border-left:0!important;border-bottom:1px solid #edf0f6}
  .landing-exact .st strong{font-size:24px!important}
  .landing-exact .st span{font-size:12px!important}
@@ -209,14 +220,16 @@
    font-size:11px!important;font-weight:700!important;padding:5px 40px!important;
    background:#e53935!important;transform:rotate(-38deg)!important;
  }
- .landing-exact .hin{padding:22px 16px 0!important;text-align:center}
+ .landing-exact .hin{padding:52px 16px 0!important;text-align:center}
  .landing-exact .hin .tag{
    font-size:12.5px!important;padding:6px 14px!important;
    background:#e9f2fd!important;border:1px solid #cfe2fa!important;border-radius:99px!important;
  }
  .landing-exact .hin h1{
-   font-size:30px!important;line-height:1.45!important;margin:16px 0 12px!important;font-weight:800!important;
+   font-size:24px!important;line-height:1.5!important;margin:14px auto 10px!important;font-weight:800!important;
+   width:100%!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important;
  }
+ .landing-exact .hin p{width:100%!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
  .landing-exact .hin h1 em{font-style:normal;color:#2a8be0}
  .landing-exact .hin p{
    color:#53627a!important;line-height:1.8!important;margin:0 0 18px!important;font-size:15px!important;
@@ -237,17 +250,18 @@
    border:1px solid #f6c7c7;background:#fff;border-radius:99px;padding:7px 14px;font-size:13px!important;
  }
  .landing-exact .mimg{
-   height:300px!important;margin:20px -16px 0!important;border-radius:0!important;
-   background:url(/banner.png) center 20%/cover no-repeat!important;
+   height:210px!important;margin:14px 0 0!important;border-radius:0!important;
+   background:url(/banner.png) center 16%/cover no-repeat!important;
    -webkit-mask-image:none!important;mask-image:none!important;
  }
  .landing-exact .trust{
+   display:flex!important;
    background:#0d3b70!important;color:#fff!important;font-size:12.5px!important;font-weight:700!important;
-   justify-content:space-around!important;flex-wrap:nowrap!important;gap:0!important;
-   margin:0!important;padding:12px 6px!important;
+   justify-content:space-around!important;flex-wrap:wrap!important;gap:6px 10px!important;
+   margin:0!important;padding:12px 8px!important;
  }
  .landing-exact .stats{
-   margin:14px 16px 0!important;border-radius:18px!important;
+   margin:14px 16px 20px!important;border-radius:18px!important;
    box-shadow:0 10px 30px rgba(13,59,112,.08)!important;
  }
  .landing-exact .st{padding:18px 8px!important}

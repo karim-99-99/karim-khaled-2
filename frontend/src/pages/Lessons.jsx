@@ -152,8 +152,7 @@ export default function Lessons() {
 
       {freeTier && (
         <div className="banner" style={{ marginBottom: 16 }}>
-          المعاينة المجانية: يمكنك مشاهدة أول درس فقط وحل أول ١٠ أسئلة —
-          الرجاء التواصل مع الإدارة لتفعيل الحساب بالكامل.
+          الحصة الأولى مفتوحة بالكامل: التأسيس والواجب. باقي الحصص تحتاج تفعيل الحساب.
         </div>
       )}
       {msg && <div className="banner" style={{ marginBottom: 12 }}>{msg}</div>}
@@ -202,7 +201,7 @@ export default function Lessons() {
                   {scheduleLocked ? (
                     <b style={{ opacity: 0.55 }}>
                       {l.title}
-                      <small> 🔒 {scheduleLabel || "مقفول"}</small>
+                      <small> 🔒 {scheduleLabel || "مغلق"}</small>
                     </b>
                   ) : locked ? (
                     <b>{l.title}</b>

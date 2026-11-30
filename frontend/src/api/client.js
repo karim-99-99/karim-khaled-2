@@ -11,26 +11,53 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+let refreshPromise = null;
+
+function refreshAccess() {
+  if (!refreshPromise) {
+    const refresh = localStorage.getItem("refresh");
+    refreshPromise = axios
+      .post(`${baseURL}/auth/refresh/`, { refresh })
+      .then(({ data }) => {
+        localStorage.setItem("access", data.access);
+        if (data.refresh) localStorage.setItem("refresh", data.refresh);
+        return data.access;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+function clearAuth() {
+  localStorage.removeItem("access");
+  localStorage.removeItem("refresh");
+  localStorage.removeItem("user");
+}
+
 client.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config;
     if (
       error.response?.status === 401 &&
+      original &&
       !original._retry &&
+      !String(original.url || "").includes("/auth/refresh/") &&
       localStorage.getItem("refresh")
     ) {
       original._retry = true;
       try {
-        const { data } = await axios.post(`${baseURL}/auth/refresh/`, {
-          refresh: localStorage.getItem("refresh"),
-        });
-        localStorage.setItem("access", data.access);
-        original.headers.Authorization = `Bearer ${data.access}`;
+        const access = await refreshAccess();
+        original.headers = original.headers || {};
+        original.headers.Authorization = `Bearer ${access}`;
         return client(original);
       } catch {
-        localStorage.clear();
-        window.location.href = "/login";
+        clearAuth();
+        if (!window.location.pathname.startsWith("/login")) {
+          window.location.href = "/login";
+        }
       }
     }
     return Promise.reject(error);

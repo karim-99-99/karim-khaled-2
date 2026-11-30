@@ -155,6 +155,45 @@ class SimulatorAPITests(TestCase):
         self.assertEqual(exam["review_mode"], "final")
         self.assertIn("متقدم", exam.get("title") or "")
 
+    def test_same_stem_is_not_repeated_in_one_exam(self):
+        dup_lesson = Lesson.objects.create(
+            subject=self.subject,
+            title="درس مكرر",
+            order_number=9,
+            created_by=self.teacher,
+        )
+        same_options = [
+            {"key": "أ", "text": "1"},
+            {"key": "ب", "text": "2"},
+            {"key": "ج", "text": "3"},
+            {"key": "د", "text": "4"},
+        ]
+        for i in range(3):
+            q = _make_question(self.subject, dup_lesson, self.teacher, "easy", 1000 + i)
+            q.text = "سؤال مكرر"
+            q.options = same_options
+            q.save(update_fields=["text", "options"])
+        for i in range(3):
+            _make_question(self.subject, dup_lesson, self.teacher, "easy", 2000 + i)
+
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            "/api/exams/simulator/",
+            {
+                "subjects": [self.subject.id],
+                "lessons": [dup_lesson.id],
+                "count": 4,
+                "levels": ["easy"],
+                "review_mode": "final",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201, res.data)
+        texts = [q["text"] for q in res.data["questions"]]
+        self.assertEqual(len(texts), 4)
+        self.assertEqual(len(set(texts)), 4)
+        self.assertEqual(texts.count("سؤال مكرر"), 1)
+
     def test_free_tier_blocks_non_first_lesson(self):
         self.client.force_authenticate(user=self.free)
         res = self.client.post(
@@ -169,7 +208,7 @@ class SimulatorAPITests(TestCase):
         )
         self.assertEqual(res.status_code, 403)
 
-    def test_free_tier_caps_question_count(self):
+    def test_free_tier_first_lesson_is_not_capped_at_ten(self):
         self.client.force_authenticate(user=self.free)
         res = self.client.post(
             "/api/exams/simulator/",
@@ -182,7 +221,57 @@ class SimulatorAPITests(TestCase):
             format="json",
         )
         self.assertEqual(res.status_code, 201, res.data)
-        self.assertLessEqual(res.data["exam"]["question_count"], 10)
+        self.assertGreater(res.data["exam"]["question_count"], 10)
+
+    def test_free_tier_first_collection_and_homework_are_complete(self):
+        from assessments.models import HomeworkQuestion
+
+        for i in range(12):
+            HomeworkQuestion.objects.create(
+                subject=self.subject,
+                lesson=self.lesson,
+                created_by=self.teacher,
+                text=f"واجب {i}",
+                options=[{"key": "أ", "text": "1"}, {"key": "ب", "text": "2"}],
+                correct_answer="أ",
+                order_number=i + 1,
+            )
+        HomeworkQuestion.objects.create(
+            subject=self.subject,
+            lesson=self.lesson2,
+            created_by=self.teacher,
+            text="واجب الحصة الثانية",
+            options=[{"key": "أ", "text": "1"}, {"key": "ب", "text": "2"}],
+            correct_answer="أ",
+            order_number=1,
+        )
+        self.client.force_authenticate(user=self.free)
+        homework = self.client.get(f"/api/my-homework/?lesson={self.lesson.id}")
+        self.assertEqual(homework.status_code, 200, homework.data)
+        self.assertEqual(len(homework.data), 12)
+        later = self.client.get(f"/api/my-homework/?lesson={self.lesson2.id}")
+        self.assertEqual(later.status_code, 200)
+        self.assertEqual(later.data, [])
+
+        collection = self.client.post(
+            "/api/exams/simulator/",
+            {
+                "subjects": [self.subject.id],
+                "lessons": [self.lesson.id],
+                "take_all": True,
+                "mode": "collection",
+                "levels": ["easy", "medium", "hard"],
+            },
+            format="json",
+        )
+        self.assertEqual(collection.status_code, 201, collection.data)
+        self.assertEqual(collection.data["exam"]["question_count"], 45)
+
+        foundation = self.client.get(f"/api/lessons/{self.lesson.id}/")
+        self.assertEqual(foundation.status_code, 200)
+        self.assertFalse(foundation.data["is_locked"])
+        locked = self.client.get(f"/api/lessons/{self.lesson2.id}/")
+        self.assertTrue(locked.data["is_locked"])
 
     def test_options_returns_lessons_and_years(self):
         self.client.force_authenticate(user=self.student)
@@ -344,6 +433,47 @@ class SimulatorAPITests(TestCase):
         exam = Exam.objects.get(id=exam_id)
         self.assertIn(exam.status, (Exam.Status.FINISHED, Exam.Status.AUTO_SUBMITTED))
 
+    def test_unfinished_exam_resumes_and_expired_one_is_scored(self):
+        self.client.force_authenticate(user=self.student)
+        payload = {
+            "subjects": [self.subject.id],
+            "lessons": [self.lesson.id],
+            "count": 5,
+            "difficulty_mix": "easy",
+            "review_mode": "final",
+            "time_limit_minutes": 30,
+        }
+        first = self.client.post("/api/exams/simulator/", payload, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        exam_id = first.data["exam"]["id"]
+        questions = first.data.get("questions") or []
+        if questions:
+            self.client.post(
+                f"/api/exams/{exam_id}/answer/",
+                {"answer_id": questions[0]["answer_id"], "selected": "أ"},
+                format="json",
+            )
+
+        again = self.client.post("/api/exams/simulator/", payload, format="json")
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(again.data["exam"]["id"], exam_id)
+        self.assertEqual(again.data["exam"]["status"], "in_progress")
+
+        open_rows = self.client.get("/api/exams/open/")
+        self.assertEqual(open_rows.status_code, 200)
+        self.assertTrue(any(row["id"] == exam_id for row in open_rows.data))
+
+        exam = Exam.objects.get(id=exam_id)
+        exam.started_at = timezone.now() - timedelta(minutes=45)
+        exam.save(update_fields=["started_at"])
+
+        fresh = self.client.post("/api/exams/simulator/", payload, format="json")
+        self.assertEqual(fresh.status_code, 201, fresh.data)
+        self.assertNotEqual(fresh.data["exam"]["id"], exam_id)
+        exam.refresh_from_db()
+        self.assertEqual(exam.status, Exam.Status.AUTO_SUBMITTED)
+        self.assertIsNotNone(exam.score_percent)
+
 
 # ---------------------------------------------------------------------------
 # استيراد الأسئلة من ملف Word / نصي
@@ -402,6 +532,38 @@ class QuestionImportParserTests(TestCase):
         # الإجابة: line style.
         self.assertEqual(q3["correct_answer"], "ج")
         self.assertFalse(q3["needs_review"])
+
+    def test_ai_numbered_homework_file(self):
+        from assessments.question_import import parse_question_blocks
+
+        text = """
+1. ما ناتج جمع 2 و 3؟
+أ) 4
+ب) 5
+ج) 6
+الإجابة: ب
+الشرح: 2 زائد 3
+
+2) أي الغاز أخف؟
+- (أ) الأكسجين
+- **(ب) الهيدروجين**
+- (ج) النيتروجين
+
+Question 3: What is 2+2?
+A) 3
+B) 4 ✓
+Answer: B
+"""
+        questions, errors = parse_question_blocks(text.splitlines())
+        self.assertEqual(errors, [])
+        self.assertEqual(len(questions), 3)
+        self.assertEqual(questions[0]["text"], "ما ناتج جمع 2 و 3؟")
+        self.assertEqual(questions[0]["correct_answer"], "ب")
+        self.assertEqual(questions[0]["explanation"], "2 زائد 3")
+        self.assertFalse(questions[0]["needs_review"])
+        self.assertEqual(questions[1]["correct_answer"], "ب")
+        self.assertEqual(questions[2]["correct_answer"], "ب")
+        self.assertFalse(questions[2]["needs_review"])
 
     def test_docx_with_word_equation(self):
         import io
@@ -608,6 +770,51 @@ class HomeworkImportAPITests(TestCase):
         hw = self.client.get(f"/api/my-homework/?section={self.section.id}")
         self.assertEqual(hw.status_code, 200)
         self.assertEqual(len(hw.data), 2)
+
+    def test_ai_file_lands_on_homework_title_and_shows_answer(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from assessments.models import HomeworkSubLesson
+
+        hw = HomeworkSubLesson.objects.create(
+            lesson=self.lesson, title="واجب الذكاء", order_number=1
+        )
+        ai = "1. ما ناتج جمع 2 و 3؟\nأ) 4\nب) 5\nالإجابة: ب\n"
+        self.client.force_authenticate(user=self.admin)
+        uploaded = SimpleUploadedFile(
+            "ai-homework.txt", ai.encode("utf-8"), content_type="text/plain"
+        )
+        res = self.client.post(
+            "/api/homework-questions/import/",
+            {
+                "file": uploaded,
+                "lesson": self.lesson.id,
+                "homework_sub_lesson": hw.id,
+                "mode": "commit",
+            },
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["created"], 1)
+
+        self.client.force_authenticate(user=self.student)
+        listed = self.client.get(f"/api/my-homework/?homework_sub_lesson={hw.id}")
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual(len(listed.data), 1)
+        self.assertIn("جمع", listed.data[0]["text"])
+
+        saved = self.client.post(
+            "/api/practice-answers/",
+            {
+                "kind": "homework",
+                "question_id": listed.data[0]["id"],
+                "selected_answer": "أ",
+            },
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertFalse(saved.data["is_correct"])
+        self.assertEqual(saved.data["correct_answer"], "ب")
 
 
 class QuestionDeleteAPITests(TestCase):

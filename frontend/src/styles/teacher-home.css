@@ -33,23 +33,25 @@
 }
 
 .thome .th .lg {
-  width: 112px;
-  height: 104px;
+  width: 132px;
+  height: 132px;
+  border-radius: 18px;
   background: #fff;
-  border-radius: 20px;
   display: grid;
   place-items: center;
   color: var(--c);
   font-weight: 800;
   text-align: center;
-  overflow: hidden;
+  overflow: visible;
   flex: none;
 }
 
 .thome .th .lg img {
-  width: 88px;
-  height: 88px;
+  width: auto;
+  height: 108px;
+  max-width: 108px;
   object-fit: contain;
+  object-position: center;
 }
 
 .thome .th h1 {

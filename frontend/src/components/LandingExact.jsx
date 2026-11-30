@@ -70,7 +70,7 @@ const ICONS = {
 const FEATURES = [
   { title: "حصص مباشرة وتفاعلية", text: "تتفاعل مع المعلم وتسأل وقت الحصة", icon: "live" },
   { title: "مجموعات صغيرة", text: "لا يتجاوز عدد المجموعة 10 طلاب", icon: "group" },
-  { title: "كل الحصص مسجلة", text: "ترجع لها في أي وقت", icon: "rec" },
+  { title: "كل الحصص مسجلة", text: "يمكنك الرجوع إليها في أي وقت", icon: "rec" },
   { title: "معلمك معك 24 ساعة", text: "متابعة مستمرة عبر الواتساب", icon: "clock" },
   { title: "جدول مرن", text: "يناسب وقت كل طالب", icon: "cal" },
   { title: "واجبات واختبارات دورية", text: "تتابع مستواك أولاً بأول", icon: "check" },
@@ -81,7 +81,7 @@ const STEPS = [
   { n: "1", t: "احجز مقعدك في المجموعة", p: "سجّل حسابك وثبّت مكانك" },
   { n: "2", t: "يتواصل معك فريق الدعم", p: "لتحديد أفضل موعد يناسبك" },
   { n: "3", t: "أول أسبوع مجاناً", p: "يعني ما راح تدفع إلا بعد ما تجرّب" },
-  { n: "4", t: "تدخل حصصك وتجرّب", p: "إذا عجبك الأسلوب والشرح تقدر تكمل" },
+  { n: "4", t: "تدخل حصصك وتجرّب", p: "إذا نال الأسلوب والشرح إعجابك يمكنك المتابعة" },
 ];
 
 const SUBJECTS = [
@@ -118,7 +118,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
             التسجيل مفتوح الآن · المقاعد محدودة
           </span>
           <h1>
-            تعبت من الحصص المسجلة؟ <em>معلمك معك</em> أولاً بأول
+            تعبت من الحصص المسجلة؟ <em>معلمك معك</em> <span className="keep">أولاً بأول</span>
           </h1>
           <p>مع مرام صار التحصيلي أسهل. مو مجرد حصص، رحلة تعليم ومتابعة لين تحقق هدفك.</p>
           <div className="cta">
@@ -230,7 +230,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
                 <span className="free">درس مجاني</span>
                 <b>{s.title}</b>
                 <div className="meta">
-                  <span>فيديو</span><span>واجب</span><span>10 أسئلة تجميع</span>
+                  <span>فيديو</span><span>واجب</span><span>تجميعات الحصة</span>
                 </div>
                 <div className="acts">
                   <Link className="pl" to={courseTo}>{ICONS.play}شاهد الدرس المجاني</Link>
@@ -242,7 +242,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
         </div>
 
         <div className="sh">
-          <small>عندك سؤال؟</small>
+          <small>هل لديك سؤال؟</small>
           <h2>الأسئلة الشائعة</h2>
         </div>
         <div className="faq">
@@ -261,7 +261,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
 
         <div className="final">
           <div className="fi2">🎯</div>
-          <h2>محتاج باقة مخصصة لك؟</h2>
+          <h2>هل تحتاج باقة مخصصة؟</h2>
           <p>تواصل معنا ونضمن لك أحسن باقة تناسبك</p>
           <a className="b1 sup" href={wa} target="_blank" rel="noreferrer">
             {ICONS.wa}
