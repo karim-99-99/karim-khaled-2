@@ -40,6 +40,7 @@ const Terms = lazy(() => import("./pages/legal/Terms"));
 const Privacy = lazy(() => import("./pages/legal/Privacy"));
 const RefundPolicy = lazy(() => import("./pages/legal/RefundPolicy"));
 const Contact = lazy(() => import("./pages/legal/Contact"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 function PageFallback() {
   return <div className="spinner">جاري التحميل…</div>;
@@ -97,6 +98,7 @@ export default function App() {
           <Route path="/teacher/schedule" element={<RequireRole roles={["teacher", "admin"]}><TeacherSchedule /></RequireRole>} />
           <Route path="/teacher/availability" element={<RequireRole roles={["teacher", "admin"]}><TeacherAvailability /></RequireRole>} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </Suspense>

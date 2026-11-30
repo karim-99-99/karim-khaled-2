@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import client from "../api/client";
 import { whatsappHref } from "../legal/business";
+import { FAQS } from "../seo/site";
 import "./LandingExact.css";
 
 const ICONS = {
@@ -88,17 +89,6 @@ const SUBJECTS = [
   { cls: "s-phys", logo: "/subjects/physics.png", title: "علم الفيزياء" },
   { cls: "s-chem", logo: "/subjects/chem.png", title: "مقدمة في علم الكيمياء" },
   { cls: "s-bio", logo: "/subjects/bio.png", title: "مقدمة في علم الأحياء" },
-];
-
-const FAQS = [
-  {
-    open: true,
-    q: "هل الحصص مباشرة أو مسجلة؟",
-    a: "الحصص مباشرة وتفاعلية مع المعلم، وكل حصة تُسجَّل وتقدر ترجع لها في أي وقت.",
-  },
-  { q: "كم عدد الطلاب في المجموعة؟", a: "المجموعات صغيرة ولا يتجاوز عددها 10 طلاب." },
-  { q: "هل أقدر أجرّب قبل الاشتراك؟", a: "نعم، أول أسبوع مجاناً قبل ما تدفع." },
-  { q: "هل الاشتراك يتجدد تلقائياً؟", a: "لا، الاشتراك مدفوع مقدماً ولا يتجدد تلقائياً." },
 ];
 
 export default function LandingExact({ ctaTo = "/register", courseTo = "/login" }) {
