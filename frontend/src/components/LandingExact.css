@@ -172,7 +172,7 @@
  .landing-exact{max-width:100%;overflow-x:clip}
  .landing-exact .hero{
    height:auto!important;
-   background:linear-gradient(180deg,#ffffff 0%,#eef6fd 55%,#d7eaf9 100%)!important;
+   background:#eef4fb!important;
    overflow:hidden;
  }
  .landing-exact .ribbon .rl{display:none}
@@ -188,7 +188,7 @@
  .landing-exact .seats .mini{display:none}
  .landing-exact .mimg{
    display:block;height:220px;width:auto;margin:12px 0 0!important;
-   background:url(/banner.png) center 18%/cover no-repeat;
+   background:#eef4fb url(/banner-on-site.png) center 18%/cover no-repeat;
    -webkit-mask-image:none;
    mask-image:none;
  }
@@ -210,9 +210,9 @@
 }
 /* Page 14 — phones only (≤480). Tablet/desktop stay on rules above. */
 @media (max-width:480px){
- .landing-exact{background:#f2f6fc}
+ .landing-exact{background:#eef4fb}
  .landing-exact .hero{
-   background:#fff!important;
+   background:#eef4fb!important;
    padding:0!important;
  }
  .landing-exact .ribbon{
@@ -251,7 +251,7 @@
  }
  .landing-exact .mimg{
    height:210px!important;margin:14px 0 0!important;border-radius:0!important;
-   background:url(/banner.png) center 16%/cover no-repeat!important;
+   background:#eef4fb url(/banner-on-site.png) center 16%/cover no-repeat!important;
    -webkit-mask-image:none!important;mask-image:none!important;
  }
  .landing-exact .trust{
