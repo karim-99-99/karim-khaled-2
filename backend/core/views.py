@@ -75,7 +75,15 @@ def home_free_content(request):
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def health(request):
-    """Lightweight keep-alive for free-tier hosts (Render) and Neon wake-ups."""
+    """Keep Render and Neon awake. A ping that never touches the DB leaves Neon asleep."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except Exception:
+        return Response({"ok": False}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({"ok": True})
 
 

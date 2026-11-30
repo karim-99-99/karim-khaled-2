@@ -42,14 +42,48 @@ def to_riyadh(dt: datetime | None) -> datetime | None:
     return dt.astimezone(RIYADH)
 
 
+def _memo(user, key, factory):
+    """Per-request cache on the user instance. Lesson lists otherwise query Neon once per row."""
+    if user is None:
+        return factory()
+    store = getattr(user, "_time_rules_memo", None)
+    if store is None:
+        store = {}
+        try:
+            user._time_rules_memo = store
+        except Exception:
+            return factory()
+    if key not in store:
+        store[key] = factory()
+    return store[key]
+
+
 def student_group_ids(user) -> list[int]:
     from groups.models import GroupStudent
 
     if user is None or not getattr(user, "is_authenticated", False):
         return []
-    return list(
-        GroupStudent.objects.filter(student=user).values_list("group_id", flat=True)
-    )
+
+    def load():
+        return list(
+            GroupStudent.objects.filter(student=user).values_list("group_id", flat=True)
+        )
+
+    return _memo(user, "group_ids", load)
+
+
+def _foundation_sessions(user, subject_id):
+    """All foundation sessions for this student and subject, loaded once per request."""
+
+    def load():
+        group_ids = student_group_ids(user)
+        if not group_ids:
+            return []
+        return list(
+            foundation_sessions_qs(group_ids, subject_id).order_by("start_time", "id")
+        )
+
+    return _memo(user, ("foundation", subject_id), load)
 
 
 def group_sessions_qs(group_ids, subject_id=None):
@@ -159,25 +193,12 @@ def next_class_for_group(group_id, now=None):
 
 def _foundation_started_count(user, subject_id, now=None) -> int:
     now = now or timezone.now()
-    group_ids = student_group_ids(user)
-    if not group_ids:
-        return 0
-    return foundation_sessions_qs(group_ids, subject_id).filter(
-        start_time__lte=now
-    ).count()
+    return sum(1 for s in _foundation_sessions(user, subject_id) if session_started(s, now))
 
 
 def _foundation_ended_count(user, subject_id, now=None) -> int:
     now = now or timezone.now()
-    group_ids = student_group_ids(user)
-    if not group_ids:
-        return 0
-    # end = start + duration; filter in Python for portable end_time property
-    count = 0
-    for s in foundation_sessions_qs(group_ids, subject_id).order_by("start_time"):
-        if session_ended(s, now):
-            count += 1
-    return count
+    return sum(1 for s in _foundation_sessions(user, subject_id) if session_ended(s, now))
 
 
 def lessons_taken_for_student(user, subject_id=None, now=None):
@@ -234,24 +255,20 @@ def is_lesson_unlocked(user, lesson, now=None) -> bool:
         return False
 
     now = now or timezone.now()
-    group_ids = student_group_ids(user)
-    if not group_ids:
+    if not student_group_ids(user):
         return False
+    sessions = _foundation_sessions(user, lesson.subject_id)
 
     # Prefer explicit lesson link when present.
-    linked = (
-        foundation_sessions_qs(group_ids, lesson.subject_id)
-        .filter(lesson_id=lesson.id)
-        .order_by("start_time")
-        .first()
-    )
+    linked = next((s for s in sessions if s.lesson_id == lesson.id), None)
     if linked is not None:
         return session_started(linked, now)
 
     order = getattr(lesson, "order_number", None) or 0
     if order <= 0:
         return True
-    return order <= _foundation_started_count(user, lesson.subject_id, now=now)
+    started = sum(1 for s in sessions if session_started(s, now))
+    return order <= started
 
 
 def lesson_is_schedule_locked(user, lesson, now=None) -> bool:
@@ -293,9 +310,7 @@ def eligible_lesson_ids_for_simulator(user, subject_ids, now=None) -> list[int] 
                 subject_id=sid, is_archived=False, order_number__lte=ended
             ).values_list("id", flat=True)
         )
-        # Also include explicitly linked ended sessions
-        group_ids = student_group_ids(user)
-        for s in foundation_sessions_qs(group_ids, sid):
+        for s in _foundation_sessions(user, sid):
             if s.lesson_id and session_ended(s, now):
                 allowed.append(s.lesson_id)
     return list(dict.fromkeys(allowed))
@@ -306,7 +321,11 @@ def _foundation_lesson_for_session(session, foundation_index: int):
     from catalog.models import Lesson
 
     if session.lesson_id:
-        return Lesson.objects.filter(id=session.lesson_id).first()
+        # select_related("lesson") already loaded it on the daily-tasks path.
+        try:
+            return session.lesson
+        except Lesson.DoesNotExist:
+            return None
     return (
         Lesson.objects.filter(
             subject_id=session.subject_id,
@@ -329,11 +348,12 @@ def _effective_collection_links(lesson_id=None, extra_session_id=None, group_id=
     else:
         scoped = qs.filter(lesson_id=lesson_id, extra_session__isnull=True)
 
+    rows = list(scoped.order_by("order_number", "id"))
     if group_id:
-        override = scoped.filter(group_id=group_id)
-        if override.exists():
-            return list(override.order_by("order_number", "id"))
-    return list(scoped.filter(group__isnull=True).order_by("order_number", "id"))
+        override = [row for row in rows if row.group_id == group_id]
+        if override:
+            return override
+    return [row for row in rows if row.group_id is None]
 
 
 def _tasks_payload_for_ended_session(session, *, foundation_index=None, now=None):
@@ -419,24 +439,15 @@ def lesson_unlock_datetime(user, lesson, now=None):
     """Scheduled start of the student's foundation class for this lesson (or None)."""
     if user is None or lesson is None:
         return None
-    now = now or timezone.now()
-    group_ids = student_group_ids(user)
-    if not group_ids:
+    rows = _foundation_sessions(user, lesson.subject_id)
+    if not rows:
         return None
-    linked = (
-        foundation_sessions_qs(group_ids, lesson.subject_id)
-        .filter(lesson_id=lesson.id)
-        .order_by("start_time")
-        .first()
-    )
+    linked = next((s for s in rows if s.lesson_id == lesson.id), None)
     if linked is not None:
         return linked.start_time
     order = getattr(lesson, "order_number", None) or 0
     if order <= 0:
         return None
-    rows = list(
-        foundation_sessions_qs(group_ids, lesson.subject_id).order_by("start_time")
-    )
     idx = order - 1
     if 0 <= idx < len(rows):
         return rows[idx].start_time

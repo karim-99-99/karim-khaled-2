@@ -110,13 +110,17 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database: SQLite locally, Neon Postgres when DATABASE_URL is set.
 DATABASE_URL = env("DATABASE_URL")
 if DATABASE_URL:
-    DATABASES = {
-        "default": dj_database_url.parse(
-            DATABASE_URL,
-            conn_max_age=600,
-            ssl_require=True,
-        )
-    }
+    _db = dj_database_url.parse(
+        DATABASE_URL,
+        conn_max_age=60,
+        ssl_require=True,
+    )
+    # Reuse the Neon socket between requests, but ping it first. A dead
+    # connection otherwise sits until the TCP timeout and the page looks frozen.
+    _db["CONN_HEALTH_CHECKS"] = True
+    # The Neon pooler is PgBouncer in transaction mode; server-side cursors break it.
+    _db["DISABLE_SERVER_SIDE_CURSORS"] = True
+    DATABASES = {"default": _db}
 else:
     DATABASES = {
         "default": {

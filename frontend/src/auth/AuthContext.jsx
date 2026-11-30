@@ -17,6 +17,9 @@ export function AuthProvider({ children }) {
     if (cached) {
       try {
         setUser(JSON.parse(cached));
+        // Paint with the saved account immediately. /auth/me refreshes it in the background
+        // instead of holding every page on a cold Render/Neon round trip.
+        setLoading(false);
       } catch {
         localStorage.removeItem("user");
       }
