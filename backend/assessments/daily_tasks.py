@@ -54,43 +54,88 @@ def _week_start_saturday(day: date) -> date:
 
 
 def _question_ids_for_task(item: dict) -> list[int]:
+    return _question_id_map([item]).get(item.get("id"), [])
+
+
+def _question_id_map(items: list[dict]) -> dict:
+    """One query per kind. Collection tasks are the easy + gold subset only."""
     from assessments.models import CollectionQuestion, HomeworkQuestion
 
-    if item["type"] == "homework":
-        return list(
-            HomeworkQuestion.objects.filter(
-                homework_sub_lesson_id=item.get("homework_sub_lesson_id"),
-                needs_review=False,
-            ).values_list("id", flat=True)
-        )
-    main_id = item.get("collection_lesson_id")
-    sub_id = item.get("collection_sub_lesson_id")
-    qs = CollectionQuestion.objects.filter(
-        lesson_id=main_id,
-        needs_review=False,
-        difficulty=CollectionQuestion.Difficulty.EASY,
-        teacher_tier=CollectionQuestion.TeacherTier.GOLD,
-    )
-    if sub_id:
-        qs = qs.filter(sub_lesson_id=sub_id)
-    return list(qs.values_list("id", flat=True))
+    out = {}
+    hw_ids = [
+        item.get("homework_sub_lesson_id")
+        for item in items
+        if item.get("type") == "homework" and item.get("homework_sub_lesson_id")
+    ]
+    hw_map = {}
+    if hw_ids:
+        for qid, sid in HomeworkQuestion.objects.filter(
+            homework_sub_lesson_id__in=hw_ids,
+            needs_review=False,
+        ).values_list("id", "homework_sub_lesson_id"):
+            hw_map.setdefault(sid, []).append(qid)
+
+    lesson_ids = [
+        item.get("collection_lesson_id")
+        for item in items
+        if item.get("type") == "collection" and item.get("collection_lesson_id")
+    ]
+    by_lesson_sub = {}
+    if lesson_ids:
+        for qid, lid, sid in CollectionQuestion.objects.filter(
+            lesson_id__in=lesson_ids,
+            needs_review=False,
+            difficulty=CollectionQuestion.Difficulty.EASY,
+            teacher_tier=CollectionQuestion.TeacherTier.GOLD,
+        ).values_list("id", "lesson_id", "sub_lesson_id"):
+            by_lesson_sub.setdefault((lid, sid), []).append(qid)
+
+    for item in items:
+        if item.get("type") == "homework":
+            out[item.get("id")] = hw_map.get(item.get("homework_sub_lesson_id"), [])
+            continue
+        lid = item.get("collection_lesson_id")
+        sid = item.get("collection_sub_lesson_id")
+        if sid:
+            out[item.get("id")] = list(by_lesson_sub.get((lid, sid), []))
+            continue
+        ids = []
+        for (lesson_id, _sub_id), qids in by_lesson_sub.items():
+            if lesson_id == lid:
+                ids.extend(qids)
+        out[item.get("id")] = ids
+    return out
 
 
 def _answered_map(student_id: int) -> dict[tuple[str, int], datetime]:
-    from assessments.models import StudentPracticeAnswer
+    from assessments.models import ExamAnswer, StudentPracticeAnswer
 
     out = {}
     for row in StudentPracticeAnswer.objects.filter(student_id=student_id).only(
         "kind", "question_id", "answered_at"
     ):
         out[(row.kind, row.question_id)] = row.answered_at
+    # Solving the question inside an exam counts too — the practice row was
+    # only written for collection exams, so a finished gold/easy set stayed open.
+    for qid, answered_at in (
+        ExamAnswer.objects.filter(exam__student_id=student_id)
+        .exclude(selected_answer="")
+        .exclude(selected_answer__isnull=True)
+        .values_list("question_id", "answered_at")
+    ):
+        key = (StudentPracticeAnswer.Kind.COLLECTION, qid)
+        when = answered_at or timezone.now()
+        prev = out.get(key)
+        if prev is None or when > prev:
+            out[key] = when
     return out
 
 
-def enrich_task_completion(item: dict, answered: dict, deadline: datetime | None):
+def enrich_task_completion(item: dict, answered: dict, deadline: datetime | None, qids=None):
     """Mutate item with is_done / completed_at / on_time / answered_count."""
     kind = item["type"]
-    qids = _question_ids_for_task(item)
+    if qids is None:
+        qids = _question_ids_for_task(item)
     item["question_ids"] = qids
     item["question_count"] = len(qids)
     if not qids:
@@ -121,39 +166,50 @@ def enrich_task_completion(item: dict, answered: dict, deadline: datetime | None
     return item
 
 
-def _tasks_for_ended_session(session, foundation_index, now, answered):
+def _session_tasks_raw(session, foundation_index, now):
     from core.time_rules import _tasks_payload_for_ended_session
 
     raw = _tasks_payload_for_ended_session(
         session, foundation_index=foundation_index or 0, now=now
     )
     # Deadline = end of the next session for same group (any subject)
-    group_id = session.group_id
     nxt = (
-        group_sessions_qs([group_id])
+        group_sessions_qs([session.group_id])
         .filter(start_time__gt=session.start_time)
         .order_by("start_time")
         .first()
     )
-    deadline = nxt.end_time if nxt else None
+    return raw, (nxt.end_time if nxt else None)
 
+
+def _finish_tasks(raw, answered, deadline, qmap):
     out = []
     for item in raw:
-        enrich_task_completion(item, answered, deadline)
+        enrich_task_completion(
+            item, answered, deadline, qids=qmap.get(item.get("id"), [])
+        )
         item["href"] = _task_href(item)
         out.append(item)
-    return out, deadline
+    return out
+
+
+def _tasks_for_ended_session(session, foundation_index, now, answered):
+    raw, deadline = _session_tasks_raw(session, foundation_index, now)
+    return _finish_tasks(raw, answered, deadline, _question_id_map(raw)), deadline
 
 
 def _task_href(item: dict) -> str:
     if item["type"] == "homework":
         return f"/lessons/{item['lesson_id']}?hw={item['homework_sub_lesson_id']}"
     if item.get("collection_sub_lesson_id"):
-        return (
+        base = (
             f"/courses/{item['subject_id']}/collections/"
             f"{item['collection_lesson_id']}/sub/{item['collection_sub_lesson_id']}"
         )
-    return f"/courses/{item['subject_id']}/collections/{item['collection_lesson_id']}"
+    else:
+        base = f"/courses/{item['subject_id']}/collections/{item['collection_lesson_id']}"
+    # The task is the easy + gold slice, not the whole bank.
+    return f"{base}?levels=easy&tiers=gold"
 
 
 def _build_ended_sessions(user, now):
@@ -181,13 +237,20 @@ def _build_ended_sessions(user, now):
 
 def _day_bucket(ended_sessions, answered, now):
     """Map Riyadh date → {sessions, tasks, subjects}."""
-    days = {}
+    staged = []
+    all_raw = []
     for s, idx in ended_sessions:
         # The class day is the Riyadh date it STARTS, even if it ends after midnight.
         local = to_riyadh(s.start_time)
         if local is None:
             continue
-        d = local.date()
+        raw, deadline = _session_tasks_raw(s, idx, now)
+        staged.append((s, local.date(), raw, deadline))
+        all_raw.extend(raw)
+    qmap = _question_id_map(all_raw)
+
+    days = {}
+    for s, d, raw, deadline in staged:
         bucket = days.setdefault(
             d,
             {
@@ -198,9 +261,8 @@ def _day_bucket(ended_sessions, answered, now):
                 "subject_names": [],
             },
         )
-        tasks, _ = _tasks_for_ended_session(s, idx, now, answered)
         bucket["sessions"].append(s.id)
-        bucket["tasks"].extend(tasks)
+        bucket["tasks"].extend(_finish_tasks(raw, answered, deadline, qmap))
         if s.subject_id and s.subject_id not in bucket["subject_ids"]:
             bucket["subject_ids"].append(s.subject_id)
             bucket["subject_names"].append(s.subject.name if s.subject_id else "")

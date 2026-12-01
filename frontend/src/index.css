@@ -1727,6 +1727,27 @@ html[data-subject="bio"] .order-controls__num {
   color: var(--primary-dark);
   font-weight: 700;
 }
+.question-meta__chip--gold {
+  background: #fff6d8;
+  border-color: #e6b800;
+}
+.question-meta__chip--gold .question-meta__value {
+  color: #8a6a00;
+}
+.question-meta__chip--silver {
+  background: #f3f5f8;
+  border-color: #b7c0ca;
+}
+.question-meta__chip--silver .question-meta__value {
+  color: #4b5563;
+}
+.question-meta__chip--bronze {
+  background: #f8efe6;
+  border-color: #c4844a;
+}
+.question-meta__chip--bronze .question-meta__value {
+  color: #8a4b12;
+}
 
 .answer-option {
   padding: 10px 14px;

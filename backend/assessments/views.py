@@ -1227,6 +1227,13 @@ class StartSimulatorView(APIView):
         is_collection = mode == "collection"
         exam_type_early = Exam.Type.COLLECTION if is_collection else Exam.Type.SIMULATOR
         open_exam = matching_open_exam(user, exam_type_early, lesson_ids)
+        if open_exam and is_collection:
+            # A previous attempt on this lesson may be the full bank. Resume
+            # only when it is the same gold/easy (or other) slice they asked for.
+            wanted = set(bank.values_list("id", flat=True))
+            have = set(open_exam.answers.values_list("question_id", flat=True))
+            if have != wanted:
+                open_exam = None
         if open_exam:
             open_exam.resolve_break_on_load()
             return Response(_exam_payload(open_exam), status=200)
@@ -2091,6 +2098,19 @@ class ExamDetailView(APIView):
             }
         )
 
+    def delete(self, request, exam_id):
+        """Drop an unfinished attempt and its answer rows. Finished results stay."""
+        exam = Exam.objects.filter(id=exam_id, student=request.user).first()
+        if not exam:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if exam.status != Exam.Status.IN_PROGRESS:
+            return Response(
+                {"detail": "الاختبار المنتهي لا يُحذف"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        exam.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class AnswerView(APIView):
     permission_classes = [IsAuthenticated]
@@ -2125,7 +2145,7 @@ class AnswerView(APIView):
         ans.save(
             update_fields=["selected_answer", "skipped", "is_correct", "answered_at"]
         )
-        if exam.exam_type == Exam.Type.COLLECTION and ans.selected_answer:
+        if ans.selected_answer:
             StudentPracticeAnswer.objects.update_or_create(
                 student=request.user,
                 kind=StudentPracticeAnswer.Kind.COLLECTION,
@@ -2157,9 +2177,7 @@ class AnswerView(APIView):
 
 
 def _sync_collection_practice(exam):
-    """Collection practice counts toward the daily task once the question is answered."""
-    if exam.exam_type != Exam.Type.COLLECTION:
-        return
+    """Any answered bank question counts toward the easy-gold daily task."""
     rows = exam.answers.exclude(selected_answer="").exclude(selected_answer__isnull=True)
     for ans in rows.only("question_id", "selected_answer", "is_correct"):
         StudentPracticeAnswer.objects.update_or_create(

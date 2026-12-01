@@ -524,11 +524,20 @@ def released_tasks_for_student(user, now=None, *, current_only=False):
 
     # Attach completion flags (Task 20) when possible
     try:
-        from assessments.daily_tasks import _answered_map, enrich_task_completion
+        from assessments.daily_tasks import (
+            _answered_map,
+            _question_id_map,
+            _task_href,
+            enrich_task_completion,
+        )
 
+        qmap = _question_id_map(out)
         answered = _answered_map(user.id)
         for item in out:
-            enrich_task_completion(item, answered, deadline=None)
+            enrich_task_completion(
+                item, answered, deadline=None, qids=qmap.get(item.get("id"), [])
+            )
+            item["href"] = _task_href(item)
     except Exception:
         for item in out:
             item.setdefault("is_done", False)

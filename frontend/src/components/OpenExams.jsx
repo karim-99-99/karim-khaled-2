@@ -10,6 +10,20 @@ const TYPE_LABEL = {
 
 export default function OpenExams() {
   const [rows, setRows] = useState([]);
+  const [busyId, setBusyId] = useState(null);
+
+  async function removeExam(exam) {
+    if (!window.confirm("حذف الاختبار ده؟ مش هيفضل محفوظ، وتقدر تبدأ واحد جديد بعدين.")) return;
+    setBusyId(exam.id);
+    try {
+      await client.delete(`/exams/${exam.id}/`);
+      setRows((list) => list.filter((row) => row.id !== exam.id));
+    } catch (err) {
+      window.alert(err.response?.data?.detail || "تعذّر الحذف");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -32,7 +46,7 @@ export default function OpenExams() {
     <section className="card" style={{ marginBottom: 14, padding: 14 }}>
       <b>اختبارات لم تكتمل</b>
       <p style={{ margin: "4px 0 10px", color: "var(--text-muted)", fontSize: 13 }}>
-        خرجت قبل الإنهاء. أكمل الاختبار حتى تُسجَّل نتيجتك.
+        خرجت قبل الإنهاء. كمّل الاختبار، أو احذفه لو مش عايز تكمل.
       </p>
       {rows.map((exam) => (
         <div
@@ -54,9 +68,19 @@ export default function OpenExams() {
               {exam.answered_count ?? 0} من {exam.question_count} سؤال
             </div>
           </div>
-          <Link to={`/exam/${exam.id}`} className="btn btn-primary btn-sm">
-            أكمل الاختبار
-          </Link>
+          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busyId === exam.id}
+              onClick={() => removeExam(exam)}
+            >
+              حذف
+            </button>
+            <Link to={`/exam/${exam.id}`} className="btn btn-primary btn-sm">
+              أكمل الاختبار
+            </Link>
+          </div>
         </div>
       ))}
     </section>

@@ -470,6 +470,38 @@
   .results-page .main .focus {
     order: -1;
   }
+
+  .results-page .res {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "ring info"
+      "scores action";
+    gap: 14px 16px;
+    align-items: center;
+  }
+
+  .results-page .res > :nth-child(1) {
+    grid-area: ring;
+  }
+
+  .results-page .res > :nth-child(2) {
+    grid-area: info;
+  }
+
+  .results-page .res > .boxes {
+    grid-area: scores;
+    grid-column: auto;
+  }
+
+  .results-page .res > .btn-brand {
+    grid-area: action;
+    grid-column: auto;
+    justify-self: end;
+  }
+
+  .results-page .bx {
+    width: 76px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -485,12 +517,21 @@
     grid-template-columns: 1fr;
   }
 
-  .results-page .res {
-    grid-template-columns: auto 1fr;
+  .results-page .ring {
+    width: 64px;
+    height: 64px;
   }
 
-  .results-page .res .boxes,
-  .results-page .res .btn-brand {
-    grid-column: 1 / -1;
+  .results-page .bx {
+    width: 64px;
+    padding: 8px 4px;
+  }
+
+  .results-page .bx b {
+    font-size: 20px;
+  }
+
+  .results-page .res > .btn-brand {
+    padding: 10px 14px;
   }
 }

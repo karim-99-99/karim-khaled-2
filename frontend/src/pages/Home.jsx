@@ -179,7 +179,9 @@ export default function Home() {
                 </Link>
                 <div className="t-meta">
                   {t.subject_name || t.subject || "مادة"}
-                  {t.question_count != null ? ` · ${t.question_count} سؤال` : ""}
+                  {t.question_count != null
+                    ? ` · ${t.answered_count != null && !done ? `${t.answered_count} من ` : ""}${t.question_count} سؤال`
+                    : ""}
                 </div>
               </div>
               <span className={`tag ${done ? "ok" : t.type === "collection" ? "new" : "due"}`}>

@@ -46,7 +46,9 @@ function TaskList({ tasks, past }) {
         <div className="t">
           <b>{t.title}</b>
           <small>
-            {t.question_count || 0} سؤال
+            {t.answered_count != null && !done
+              ? `${t.answered_count} من ${t.question_count || 0} سؤال`
+              : `${t.question_count || 0} سؤال`}
             {t.subject_name ? ` · ${t.subject_name}` : ""}
           </small>
         </div>

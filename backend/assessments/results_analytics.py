@@ -499,13 +499,23 @@ def build_collections_report(user, period: str, now=None) -> list[dict]:
     ).values_list("id", "lesson_id"):
         gold_by_lesson.setdefault(lid, set()).add(qid)
         gold_ids.append(qid)
-    answered_gold = set(
-        StudentPracticeAnswer.objects.filter(
-            student=user,
-            kind=StudentPracticeAnswer.Kind.COLLECTION,
-            question_id__in=gold_ids,
-        ).values_list("question_id", flat=True)
-    ) if gold_ids else set()
+    answered_gold = set()
+    if gold_ids:
+        answered_gold.update(
+            StudentPracticeAnswer.objects.filter(
+                student=user,
+                kind=StudentPracticeAnswer.Kind.COLLECTION,
+                question_id__in=gold_ids,
+            ).values_list("question_id", flat=True)
+        )
+        from assessments.models import ExamAnswer
+
+        answered_gold.update(
+            ExamAnswer.objects.filter(exam__student=user, question_id__in=gold_ids)
+            .exclude(selected_answer="")
+            .exclude(selected_answer__isnull=True)
+            .values_list("question_id", flat=True)
+        )
     out = []
     for lid, bucket in lesson_stats.items():
         solved = bucket["solved"]

@@ -155,12 +155,24 @@ class CollectionCompletionView(APIView):
         rows = list(qs.values_list("id", "lesson_id", "sub_lesson_id"))
         if not rows:
             return Response({"lessons": [], "sub_lessons": []})
+        question_ids = [row[0] for row in rows]
         answered = set(
             StudentPracticeAnswer.objects.filter(
                 student=request.user,
                 kind=StudentPracticeAnswer.Kind.COLLECTION,
-                question_id__in=[row[0] for row in rows],
+                question_id__in=question_ids,
             ).values_list("question_id", flat=True)
+        )
+        from .models import ExamAnswer
+
+        answered.update(
+            ExamAnswer.objects.filter(
+                exam__student=request.user,
+                question_id__in=question_ids,
+            )
+            .exclude(selected_answer="")
+            .exclude(selected_answer__isnull=True)
+            .values_list("question_id", flat=True)
         )
         by_lesson = {}
         by_sub = {}

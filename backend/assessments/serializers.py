@@ -190,6 +190,7 @@ class ExamAnswerReviewSerializer(serializers.ModelSerializer):
     )
     difficulty = serializers.CharField(source="question.difficulty", read_only=True)
     difficulty_label = serializers.SerializerMethodField()
+    teacher_tier = serializers.CharField(source="question.teacher_tier", read_only=True)
     subject_name = serializers.CharField(source="question.subject.name", read_only=True)
     lesson_title = serializers.CharField(source="question.lesson.title", read_only=True)
     question_year = serializers.CharField(source="question.question_year", read_only=True)
@@ -211,6 +212,7 @@ class ExamAnswerReviewSerializer(serializers.ModelSerializer):
             "video_bunny_id",
             "difficulty",
             "difficulty_label",
+            "teacher_tier",
             "subject_name",
             "lesson_title",
             "question_year",

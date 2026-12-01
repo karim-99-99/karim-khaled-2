@@ -213,6 +213,7 @@ export default function ResultReview() {
             <QuestionMeta
               difficulty={a.difficulty}
               difficultyLabel={a.difficulty_label}
+              teacherTier={a.teacher_tier}
               subjectName={a.subject_name}
               lessonTitle={a.lesson_title}
               questionYear={a.question_year}

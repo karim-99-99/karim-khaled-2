@@ -545,6 +545,7 @@ export default function TestRunner() {
             <QuestionMeta
               difficulty={q.difficulty}
               difficultyLabel={q.difficulty_label}
+              teacherTier={q.teacher_tier}
               subjectName={q.subject_name}
               lessonTitle={q.lesson_title}
               questionYear={q.question_year}

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { canEditSubject } from "../auth/teacherScope";
 import client from "../api/client";
@@ -47,8 +47,16 @@ const LEVELS = [
  * داخل درس التجميع: للمستويات + الترشيح + المراجعة — بدون فلتر سنة (حسب الـ handoff).
  * للمدرس: فيديو / PDF / إدارة بنك الأسئلة.
  */
+function queryList(params, key, allowed) {
+  return (params.get(key) || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => allowed.includes(part));
+}
+
 export default function CollectionLessonDetail() {
   const { subjectId, lessonId, subLessonId: subLessonIdParam } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const focusedSubId = subLessonIdParam ? Number(subLessonIdParam) : null;
@@ -64,11 +72,15 @@ export default function CollectionLessonDetail() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [startBusy, setStartBusy] = useState(false);
-  const [selectedLevels, setSelectedLevels] = useState([]);
+  const [selectedLevels, setSelectedLevels] = useState(() =>
+    queryList(searchParams, "levels", ["easy", "medium", "hard"])
+  );
   const [yearStats, setYearStats] = useState([]);
   const [tierStats, setTierStats] = useState([]);
   const [filterBreakdown, setFilterBreakdown] = useState([]);
-  const [selectedTiers, setSelectedTiers] = useState([]);
+  const [selectedTiers, setSelectedTiers] = useState(() =>
+    queryList(searchParams, "tiers", ["gold", "silver", "bronze"])
+  );
   const [reviewMode, setReviewMode] = useState("immediate");
   const [showImport, setShowImport] = useState(false);
   /** After save/cancel, scroll back so this question stays in view. */
