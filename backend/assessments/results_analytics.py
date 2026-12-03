@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
 from django.db.models import Count, Q
@@ -43,7 +43,7 @@ def parse_period(raw: str | None) -> str:
 
 def _aware(dt: datetime) -> datetime:
     if timezone.is_naive(dt):
-        return timezone.make_aware(dt, timezone.utc)
+        return timezone.make_aware(dt, dt_timezone.utc)
     return dt
 
 
@@ -53,7 +53,7 @@ def period_window(period: str, now=None) -> tuple[datetime | None, datetime]:
     local = now.astimezone(RIYADH)
     if period == "today":
         start_local = local.replace(hour=0, minute=0, second=0, microsecond=0)
-        return start_local.astimezone(timezone.utc), now
+        return start_local.astimezone(dt_timezone.utc), now
     if period == "7d":
         return now - timedelta(days=7), now
     if period == "30d":
@@ -508,8 +508,6 @@ def build_collections_report(user, period: str, now=None) -> list[dict]:
                 question_id__in=gold_ids,
             ).values_list("question_id", flat=True)
         )
-        from assessments.models import ExamAnswer
-
         answered_gold.update(
             ExamAnswer.objects.filter(exam__student=user, question_id__in=gold_ids)
             .exclude(selected_answer="")

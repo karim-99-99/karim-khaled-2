@@ -16,7 +16,7 @@ Foundation sessions map to lessons by chronological order_number when no lesson 
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
 from django.db.models import Q
@@ -38,7 +38,7 @@ def to_riyadh(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     if timezone.is_naive(dt):
-        dt = timezone.make_aware(dt, timezone.utc)
+        dt = timezone.make_aware(dt, dt_timezone.utc)
     return dt.astimezone(RIYADH)
 
 
@@ -552,8 +552,8 @@ def class_day_for_student(user, day: date | None = None, now=None) -> dict:
     group_ids = student_group_ids(user)
     start_local = datetime.combine(day, time.min, tzinfo=RIYADH)
     end_local = start_local + timedelta(days=1)
-    start_utc = start_local.astimezone(timezone.utc)
-    end_utc = end_local.astimezone(timezone.utc)
+    start_utc = start_local.astimezone(dt_timezone.utc)
+    end_utc = end_local.astimezone(dt_timezone.utc)
     sessions = []
     if group_ids:
         qs = group_sessions_qs(group_ids).filter(
