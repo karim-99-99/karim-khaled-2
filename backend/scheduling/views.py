@@ -29,7 +29,7 @@ class SessionViewSet(viewsets.ModelViewSet):
     Attendance: teachers mark present/absent per session group roster.
     """
 
-    queryset = Session.objects.select_related("subject", "group", "teacher").all()
+    queryset = Session.objects.select_related("subject", "group", "teacher", "lesson").all()
     serializer_class = SessionSerializer
     pagination_class = None  # full schedule for numbering + past/upcoming views
 
@@ -46,7 +46,7 @@ class SessionViewSet(viewsets.ModelViewSet):
         return [IsTeacherOrAdmin()]
 
     def _scoped_queryset(self):
-        qs = Session.objects.select_related("subject", "group", "teacher").all()
+        qs = Session.objects.select_related("subject", "group", "teacher", "lesson").all()
         user = self.request.user
         if user.is_admin_role:
             return qs

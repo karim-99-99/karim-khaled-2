@@ -532,7 +532,8 @@ def released_tasks_for_student(user, now=None, *, current_only=False):
         )
 
         qmap = _question_id_map(out)
-        answered = _answered_map(user.id)
+        needed = [qid for ids in qmap.values() for qid in ids]
+        answered = _answered_map(user.id, needed)
         for item in out:
             enrich_task_completion(
                 item, answered, deadline=None, qids=qmap.get(item.get("id"), [])
@@ -583,16 +584,29 @@ def snapshot_for_student(user, now=None) -> dict:
     """Full time-rules payload for home / locks / simulators."""
     now = now or timezone.now()
     nxt = next_class_for_student(user, now)
+    released = released_tasks_for_student(user, now=now)
+    latest_session = {}
+    for item in released:
+        subject_id = item.get("subject_id")
+        stamp = item.get("released_at") or ""
+        prev = latest_session.get(subject_id)
+        if prev is None or stamp >= prev[0]:
+            latest_session[subject_id] = (stamp, item.get("session_id"))
+    current = []
+    for item in released:
+        pick = latest_session.get(item.get("subject_id"))
+        if pick and item.get("session_id") == pick[1]:
+            row = dict(item)
+            row["is_current_daily"] = True
+            current.append(row)
     payload = {
         "now": now,
         "now_riyadh": to_riyadh(now).isoformat() if now else None,
         "group_ids": student_group_ids(user),
         "next_class": None,
         "lessons_taken": lessons_taken_for_student(user, now=now),
-        "released_tasks": released_tasks_for_student(user, now=now),
-        "current_daily_tasks": released_tasks_for_student(
-            user, now=now, current_only=True
-        ),
+        "released_tasks": released,
+        "current_daily_tasks": current,
     }
     if nxt:
         payload["next_class"] = {

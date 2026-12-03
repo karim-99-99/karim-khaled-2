@@ -106,6 +106,8 @@ def admin_accounts(request):
     from accounts.models import ParentTelegramLink
     from accounts.parent_telegram import ensure_parent_link_code, parent_link_url
 
+    _fill_missing_parent_codes()
+
     students = []
     for u in (
         User.objects.filter(role=User.Role.STUDENT)
@@ -230,6 +232,32 @@ def admin_accounts(request):
             "subjects_missing_main": subjects_missing_main_teacher(),
         }
     )
+
+
+def _fill_missing_parent_codes():
+    """One update for every student missing a parent code, not a save per row."""
+    import secrets
+
+    from django.db.models import Q
+
+    missing = list(
+        User.objects.filter(role=User.Role.STUDENT)
+        .filter(Q(parent_link_code__isnull=True) | Q(parent_link_code=""))
+        .only("id", "parent_link_code")
+    )
+    if not missing:
+        return
+    used = set(
+        User.objects.exclude(Q(parent_link_code__isnull=True) | Q(parent_link_code=""))
+        .values_list("parent_link_code", flat=True)
+    )
+    for student in missing:
+        code = secrets.token_urlsafe(9)[:12]
+        while code in used:
+            code = secrets.token_urlsafe(9)[:12]
+        student.parent_link_code = code
+        used.add(code)
+    User.objects.bulk_update(missing, ["parent_link_code"])
 
 
 def _subscription_payload(user):

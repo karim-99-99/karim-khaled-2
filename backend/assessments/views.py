@@ -826,7 +826,9 @@ class StudentHomeworkView(APIView):
         section_id = request.query_params.get("section")
         hw_sub_id = request.query_params.get("homework_sub_lesson")
 
-        qs = HomeworkQuestion.objects.filter(needs_review=False)
+        qs = HomeworkQuestion.objects.filter(needs_review=False).select_related(
+            "lesson", "section"
+        )
 
         if hw_sub_id:
             qs = qs.filter(homework_sub_lesson_id=hw_sub_id)
@@ -866,9 +868,32 @@ class StudentHomeworkView(APIView):
             if not lesson or not lesson_is_free_preview(lesson):
                 return Response([])
 
-        return Response(
-            HomeworkPublicSerializer(qs.order_by("order_number", "id"), many=True).data
-        )
+        questions = list(qs.order_by("order_number", "id"))
+        rows = HomeworkPublicSerializer(questions, many=True).data
+        if getattr(user, "is_student", False) and rows:
+            by_id = {q.id: q for q in questions}
+            saved = {
+                row.question_id: row
+                for row in StudentPracticeAnswer.objects.filter(
+                    student=user,
+                    kind=StudentPracticeAnswer.Kind.HOMEWORK,
+                    question_id__in=list(by_id),
+                )
+            }
+            for item in rows:
+                hit = saved.get(item["id"])
+                question = by_id.get(item["id"])
+                item["practice"] = (
+                    {
+                        "selected_answer": hit.selected_answer,
+                        "is_correct": hit.is_correct,
+                        "correct_answer": question.correct_answer if question else "",
+                        "explanation": (question.explanation or "") if question else "",
+                    }
+                    if hit
+                    else None
+                )
+        return Response(rows)
 
 
 def _student_group_ids(user):

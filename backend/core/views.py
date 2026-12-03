@@ -178,7 +178,7 @@ def next_session(request):
     from scheduling.serializers import SessionSerializer
     from groups.models import GroupTeacher
     from core.plans import is_silver_student
-    from core.time_rules import next_class_for_student, snapshot_for_student
+    from core.time_rules import class_state, next_class_for_student, to_riyadh
 
     user = request.user
     now = timezone.now()
@@ -192,16 +192,22 @@ def next_session(request):
     session = None
     time_rules = None
     if user.is_student:
+        # The home card only needs the next class. Building every daily task
+        # here made the page, and the 20s refresh, wait on the whole task bank.
         session = next_class_for_student(user, now)
-        time_rules = snapshot_for_student(user, now)
-        # Drop non-JSON bits
-        nc = time_rules.get("next_class") or {}
+        next_class = None
+        if session is not None:
+            next_class = {
+                "id": session.id,
+                "state": class_state(session, now),
+                "subject_name": session.subject.name if session.subject_id else "",
+                "title": session.display_title,
+                "start_time": session.start_time,
+                "end_time": session.end_time,
+            }
         time_rules = {
-            "now_riyadh": time_rules.get("now_riyadh"),
-            "group_ids": time_rules.get("group_ids"),
-            "next_class": nc,
-            "lessons_taken": time_rules.get("lessons_taken"),
-            "released_tasks": time_rules.get("released_tasks"),
+            "now_riyadh": to_riyadh(now).isoformat() if now else None,
+            "next_class": next_class,
         }
     else:
         sync_session_statuses(

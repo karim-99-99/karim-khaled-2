@@ -113,15 +113,20 @@ class SessionSerializer(serializers.ModelSerializer):
         self.context["_session_numbers"] = cache
         return cache
 
-    def get_bbb_configured(self, obj):
-        from .bbb import configured
+    def _bbb_on(self):
+        flag = self.context.get("_bbb_on")
+        if flag is None:
+            from .bbb import configured
 
-        return configured()
+            flag = bool(configured())
+            self.context["_bbb_on"] = flag
+        return flag
+
+    def get_bbb_configured(self, obj):
+        return self._bbb_on()
 
     def get_join_mode(self, obj):
-        from .bbb import configured
-
-        if configured() or obj.bbb_meeting_id:
+        if self._bbb_on() or obj.bbb_meeting_id:
             return "bbb"
         if obj.zoom_link:
             return "zoom"

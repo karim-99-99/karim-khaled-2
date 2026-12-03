@@ -40,26 +40,32 @@ export default function LessonDetail() {
   const lessonsUrl = lesson?.subject ? `/courses/${lesson.subject}/lessons` : "/courses";
   const { subjectName, logo, skin, key: subjectKey } = useSubjectSkin(lesson?.subject);
 
+  function applyHw(res) {
+    const rows = res.data.results || res.data || [];
+    setHwTitles(
+      [...rows].sort((a, b) => (a.order_number || 0) - (b.order_number || 0) || a.id - b.id)
+    );
+  }
+
   function loadHw() {
     return client
       .get(`/homework-sub-lessons/?lesson=${lessonId}`)
-      .then((res) => {
-        const rows = res.data.results || res.data || [];
-        setHwTitles(
-          [...rows].sort((a, b) => (a.order_number || 0) - (b.order_number || 0) || a.id - b.id)
-        );
-      })
+      .then(applyHw)
       .catch(() => setHwTitles([]));
   }
 
   function load() {
-    return client.get(`/lessons/${lessonId}/`).then((res) => {
+    return Promise.all([
+      client.get(`/lessons/${lessonId}/`),
+      client.get(`/homework-sub-lessons/?lesson=${lessonId}`).catch(() => ({ data: [] })),
+    ]).then(([res, hwRes]) => {
       setLesson(res.data);
       const rows = res.data.sections || [];
       setSections(
         [...rows].sort((a, b) => (a.order_number || 0) - (b.order_number || 0) || a.id - b.id)
       );
-      return loadHw().then(() => res.data);
+      applyHw(hwRes);
+      return res.data;
     });
   }
 

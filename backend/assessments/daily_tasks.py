@@ -107,22 +107,30 @@ def _question_id_map(items: list[dict]) -> dict:
     return out
 
 
-def _answered_map(student_id: int) -> dict[tuple[str, int], datetime]:
+def _answered_map(student_id: int, question_ids=None) -> dict[tuple[str, int], datetime]:
     from assessments.models import ExamAnswer, StudentPracticeAnswer
 
+    if question_ids is not None:
+        question_ids = list({int(x) for x in question_ids})
+        if not question_ids:
+            return {}
+
     out = {}
-    for row in StudentPracticeAnswer.objects.filter(student_id=student_id).only(
+    practice = StudentPracticeAnswer.objects.filter(student_id=student_id)
+    if question_ids is not None:
+        practice = practice.filter(question_id__in=question_ids)
+    for row in practice.only(
         "kind", "question_id", "answered_at"
     ):
         out[(row.kind, row.question_id)] = row.answered_at
     # Solving the question inside an exam counts too — the practice row was
     # only written for collection exams, so a finished gold/easy set stayed open.
-    for qid, answered_at in (
-        ExamAnswer.objects.filter(exam__student_id=student_id)
-        .exclude(selected_answer="")
-        .exclude(selected_answer__isnull=True)
-        .values_list("question_id", "answered_at")
-    ):
+    exam_answers = ExamAnswer.objects.filter(exam__student_id=student_id).exclude(
+        selected_answer=""
+    ).exclude(selected_answer__isnull=True)
+    if question_ids is not None:
+        exam_answers = exam_answers.filter(question_id__in=question_ids)
+    for qid, answered_at in exam_answers.values_list("question_id", "answered_at"):
         key = (StudentPracticeAnswer.Kind.COLLECTION, qid)
         when = answered_at or timezone.now()
         prev = out.get(key)
@@ -235,7 +243,7 @@ def _build_ended_sessions(user, now):
     return ended
 
 
-def _day_bucket(ended_sessions, answered, now):
+def _day_bucket(ended_sessions, answered, now, student_id=None):
     """Map Riyadh date → {sessions, tasks, subjects}."""
     staged = []
     all_raw = []
@@ -248,6 +256,9 @@ def _day_bucket(ended_sessions, answered, now):
         staged.append((s, local.date(), raw, deadline))
         all_raw.extend(raw)
     qmap = _question_id_map(all_raw)
+    if student_id is not None:
+        needed = [qid for ids in qmap.values() for qid in ids]
+        answered = _answered_map(student_id, needed)
 
     days = {}
     for s, d, raw, deadline in staged:
@@ -326,9 +337,8 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
     if is_silver_student(user) or not is_gold_student(user):
         assert_gold_feature(user, "المهام اليومية")
 
-    answered = _answered_map(user.id)
     ended = _build_ended_sessions(user, now)
-    days_map = _day_bucket(ended, answered, now)
+    days_map = _day_bucket(ended, {}, now, student_id=user.id)
 
     today = to_riyadh(now).date()
     week_start = _week_start_saturday(today)

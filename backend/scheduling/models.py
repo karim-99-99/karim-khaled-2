@@ -114,6 +114,9 @@ class Session(models.Model):
         return self.Status.DONE
 
 
+_last_status_sync = 0.0
+
+
 def sync_session_statuses(queryset=None):
     """
     Persist time-based status for sessions that are still open.
@@ -121,7 +124,15 @@ def sync_session_statuses(queryset=None):
 
     Only inspects rows that could change (already started or marked live),
     so listing the schedule stays cheap as the timetable grows.
+    A full pass more than once every 45 seconds just repeats the same writes.
     """
+    global _last_status_sync
+    import time
+
+    tick = time.monotonic()
+    if tick - _last_status_sync < 45:
+        return
+    _last_status_sync = tick
     now = timezone.now()
     qs = queryset if queryset is not None else Session.objects.all()
     rows = list(

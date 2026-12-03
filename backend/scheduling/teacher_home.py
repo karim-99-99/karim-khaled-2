@@ -169,15 +169,13 @@ def _group_current_tasks(group_id, subject_ids, now):
 
 def _student_late_days(student, now) -> int:
     from assessments.daily_tasks import (
-        _answered_map,
         _build_ended_sessions,
         _day_bucket,
         _day_status,
     )
 
-    answered = _answered_map(student.id)
     ended = _build_ended_sessions(student, now)
-    days_map = _day_bucket(ended, answered, now)
+    days_map = _day_bucket(ended, {}, now, student_id=student.id)
     today = to_riyadh(now).date()
     late = 0
     cursor = today
@@ -392,12 +390,18 @@ def build_teacher_home(user, *, now=None) -> dict:
         col_done = 0
         late_in_group = 0
 
+        from assessments.daily_tasks import _question_id_map
+
+        qmap = _question_id_map(hw_tasks + col_tasks)
+        needed = [qid for ids in qmap.values() for qid in ids]
         for student in members:
-            answered = _answered_map(student.id)
+            answered = _answered_map(student.id, needed)
             hw_items = [dict(t) for t in hw_tasks]
             col_items = [dict(t) for t in col_tasks]
             for item in hw_items + col_items:
-                enrich_task_completion(item, answered, deadline=None)
+                enrich_task_completion(
+                    item, answered, deadline=None, qids=qmap.get(item.get("id"), [])
+                )
 
             hw_total = len(hw_items)
             col_total = len(col_items)

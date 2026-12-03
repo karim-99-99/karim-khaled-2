@@ -46,11 +46,35 @@ export default function Schedule() {
   const [joiningId, setJoiningId] = useState(null);
 
   const load = useCallback(() => {
-    setLoading(true);
+    let hadCache = false;
+    try {
+      const raw = sessionStorage.getItem("zad_sessions_cache_v1");
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          setSessions(list);
+          setLoading(false);
+          hadCache = true;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    if (!hadCache) setLoading(true);
     client
       .get("/sessions/")
-      .then((res) => setSessions(res.data.results || res.data || []))
-      .catch(() => setSessions([]))
+      .then((res) => {
+        const list = res.data.results || res.data || [];
+        setSessions(list);
+        try {
+          sessionStorage.setItem("zad_sessions_cache_v1", JSON.stringify(list));
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {
+        if (!hadCache) setSessions([]);
+      })
       .finally(() => setLoading(false));
   }, []);
 

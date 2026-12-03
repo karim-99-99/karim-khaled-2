@@ -55,6 +55,27 @@ export default function HomeworkPanel({
         const list = sortByOrder(res.data.results || res.data || []);
         setRows(list);
         setHwIndex(0);
+        const bundled = !canEdit && list.some((q) => "practice" in q);
+        if (bundled) {
+          const next = {};
+          const shown = {};
+          list.forEach((q) => {
+            const row = q.practice;
+            if (!row) return;
+            next[q.id] = row.selected_answer;
+            if (row.correct_answer) {
+              shown[q.id] = {
+                is_correct: row.is_correct,
+                correct_answer: row.correct_answer,
+                explanation: row.explanation || "",
+              };
+            }
+          });
+          setAnswers(next);
+          setRevealed(shown);
+          setSubmitted(list.length > 0 && list.every((q) => next[q.id]));
+          return;
+        }
         if (!canEdit && list.length) {
           try {
             const ids = list.map((q) => q.id).join(",");

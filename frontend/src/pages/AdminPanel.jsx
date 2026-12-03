@@ -252,7 +252,21 @@ function AccountsTab() {
   const [error, setError] = useState("");
 
   function load(silent = false) {
-    if (!silent) setLoading(true);
+    let hadAccounts = false;
+    try {
+      const raw = sessionStorage.getItem("zad_admin_accounts_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.students)) {
+          setData(parsed);
+          hadAccounts = true;
+          setLoading(false);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    if (!silent && !hadAccounts) setLoading(true);
     setError("");
     warmApi();
     let subjectsP;
@@ -282,6 +296,11 @@ function AccountsTab() {
     Promise.all([client.get("/admin/accounts/"), subjectsP])
       .then(([accountsRes]) => {
         setData(accountsRes.data);
+        try {
+          sessionStorage.setItem("zad_admin_accounts_v1", JSON.stringify(accountsRes.data));
+        } catch {
+          /* ignore */
+        }
       })
       .catch((e) => {
         setError(
