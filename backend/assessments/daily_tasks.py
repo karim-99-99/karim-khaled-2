@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from zoneinfo import ZoneInfo
 
 from django.utils import timezone
@@ -58,7 +58,11 @@ def _question_ids_for_task(item: dict) -> list[int]:
 
 
 def _question_id_map(items: list[dict]) -> dict:
-    """One query per kind. Collection tasks are the easy + gold subset only."""
+    """One query per kind.
+
+    Collection tasks (required change #1): easy+medium with gold tier only
+    (bronze/silver/hard never count toward completion).
+    """
     from assessments.models import CollectionQuestion, HomeworkQuestion
 
     out = {}
@@ -85,7 +89,10 @@ def _question_id_map(items: list[dict]) -> dict:
         for qid, lid, sid in CollectionQuestion.objects.filter(
             lesson_id__in=lesson_ids,
             needs_review=False,
-            difficulty=CollectionQuestion.Difficulty.EASY,
+            difficulty__in=[
+                CollectionQuestion.Difficulty.EASY,
+                CollectionQuestion.Difficulty.MEDIUM,
+            ],
             teacher_tier=CollectionQuestion.TeacherTier.GOLD,
         ).values_list("id", "lesson_id", "sub_lesson_id"):
             by_lesson_sub.setdefault((lid, sid), []).append(qid)
@@ -174,28 +181,34 @@ def enrich_task_completion(item: dict, answered: dict, deadline: datetime | None
     return item
 
 
-def _session_tasks_raw(session, foundation_index, now):
-    from core.time_rules import _tasks_payload_for_ended_session
-
-    raw = _tasks_payload_for_ended_session(
-        session, foundation_index=foundation_index or 0, now=now
-    )
-    # Deadline = end of the next session for same group (any subject)
+def next_class_deadline(session):
+    """On-time cutoff = start of the next session for the same group (brief Page 12)."""
     nxt = (
         group_sessions_qs([session.group_id])
         .filter(start_time__gt=session.start_time)
         .order_by("start_time")
         .first()
     )
-    return raw, (nxt.end_time if nxt else None)
+    return nxt.start_time if nxt else None
+
+
+def _session_tasks_raw(session, foundation_index, now):
+    from core.time_rules import _tasks_payload_for_ended_session
+
+    raw = _tasks_payload_for_ended_session(
+        session, foundation_index=foundation_index or 0, now=now
+    )
+    return raw, next_class_deadline(session)
 
 
 def _finish_tasks(raw, answered, deadline, qmap):
     out = []
+    deadline_iso = deadline.isoformat() if deadline is not None else None
     for item in raw:
         enrich_task_completion(
             item, answered, deadline, qids=qmap.get(item.get("id"), [])
         )
+        item["deadline"] = deadline_iso
         item["href"] = _task_href(item)
         out.append(item)
     return out
@@ -216,8 +229,8 @@ def _task_href(item: dict) -> str:
         )
     else:
         base = f"/courses/{item['subject_id']}/collections/{item['collection_lesson_id']}"
-    # The task is the easy + gold slice, not the whole bank.
-    return f"{base}?levels=easy&tiers=gold"
+    # Task slice: easy+medium gold (required change #1 / QA).
+    return f"{base}?levels=easy,medium&tiers=gold"
 
 
 def _build_ended_sessions(user, now):
@@ -280,14 +293,51 @@ def _day_bucket(ended_sessions, answered, now, student_id=None):
     return days
 
 
-def _day_status(bucket, *, is_today: bool):
+def _coerce_deadline(value):
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if timezone.is_naive(value):
+            return timezone.make_aware(value, dt_timezone.utc)
+        return value
+    if isinstance(value, str):
+        from django.utils.dateparse import parse_datetime
+
+        parsed = parse_datetime(value)
+        if parsed is None:
+            return None
+        if timezone.is_naive(parsed):
+            return timezone.make_aware(parsed, dt_timezone.utc)
+        return parsed
+    return None
+
+
+def _tasks_window_open(tasks, *, now) -> bool:
+    """True while any unfinished task is still before its next-class start.
+
+    No next-class deadline → window is not kept open by calendar alone
+    (past days without a scheduled next class become late as before).
+    """
+    if now is None:
+        return False
+    for t in tasks:
+        if t.get("is_done"):
+            continue
+        deadline = _coerce_deadline(t.get("deadline"))
+        if deadline is not None and now < deadline:
+            return True
+    return False
+
+
+def _day_status(bucket, *, is_today: bool, now=None):
     tasks = bucket.get("tasks") or []
     total = len(tasks)
     if total == 0:
         return "empty", 0, 0
     done = sum(1 for t in tasks if t.get("is_done"))
     on_time_all = all(t.get("is_done") and t.get("on_time") for t in tasks)
-    if is_today:
+    # Calendar "today" OR still before the next class → available (not late yet).
+    if is_today or _tasks_window_open(tasks, now=now):
         return "today", done, total
     if done == 0:
         return "late", done, total
@@ -299,14 +349,14 @@ def _day_status(bucket, *, is_today: bool):
     return "partial", done, total
 
 
-def _streak(days_map: dict, today: date) -> int:
+def _streak(days_map: dict, today: date, now=None) -> int:
     """Consecutive on-time-complete days ending at yesterday (or today if complete)."""
     streak = 0
     cursor = today
     # If today is complete on-time, start from today; else from yesterday
     today_b = days_map.get(today)
     if today_b:
-        st, done, total = _day_status(today_b, is_today=False)
+        st, done, total = _day_status(today_b, is_today=False, now=now)
         if st == "complete":
             pass  # count today
         else:
@@ -321,13 +371,70 @@ def _streak(days_map: dict, today: date) -> int:
             # no class / no tasks → skip without breaking
             cursor -= timedelta(days=1)
             continue
-        st, done, total = _day_status(b, is_today=False)
+        st, done, total = _day_status(b, is_today=False, now=now)
+        if st == "today":
+            # Next class has not started yet — day is still open, skip.
+            cursor -= timedelta(days=1)
+            continue
         if st == "complete":
             streak += 1
             cursor -= timedelta(days=1)
             continue
         break
     return streak
+
+
+def current_daily_tasks_for_student(user, *, now=None) -> dict:
+    """
+    «مهام اليوم» for home + daily-tasks page (Critical #17).
+
+    After today's class ends (even with zero linked tasks), do NOT keep
+    showing yesterday's collections. Before today's class, keep the last
+    still-open day until the next class starts.
+    """
+    now = now or timezone.now()
+    today = to_riyadh(now).date()
+    ended = _build_ended_sessions(user, now)
+    days_map = _day_bucket(ended, {}, now, student_id=user.id)
+    today_bucket = days_map.get(today) or {
+        "tasks": [],
+        "subject_names": [],
+        "subject_ids": [],
+        "sessions": [],
+    }
+    today_tasks = list(today_bucket.get("tasks") or [])
+    sourced_from_prior = False
+    # Before today's class: keep showing the last open day's tasks.
+    if not today_tasks and not (today_bucket.get("sessions") or []):
+        for d in sorted(days_map.keys(), reverse=True):
+            if d >= today:
+                continue
+            b = days_map[d]
+            st, _done, tot = _day_status(b, is_today=False, now=now)
+            if tot and st == "today":
+                today_bucket = b
+                today_tasks = list(b.get("tasks") or [])
+                sourced_from_prior = True
+                break
+    for item in today_tasks:
+        item["is_current_daily"] = True
+    today_class_ended = bool(today_bucket.get("sessions")) and not sourced_from_prior
+    if not today_class_ended:
+        # Any ended session whose Riyadh start date is today.
+        for s, _idx in ended:
+            local = to_riyadh(s.start_time)
+            if local is not None and local.date() == today:
+                today_class_ended = True
+                break
+    return {
+        "today": today.isoformat(),
+        "tasks": today_tasks,
+        "subject_names": list(today_bucket.get("subject_names") or []),
+        "subject_ids": list(today_bucket.get("subject_ids") or []),
+        "today_class_ended": today_class_ended,
+        "days_map": days_map,
+        "ended": ended,
+    }
 
 
 def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
@@ -337,9 +444,8 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
     if is_silver_student(user) or not is_gold_student(user):
         assert_gold_feature(user, "المهام اليومية")
 
-    ended = _build_ended_sessions(user, now)
-    days_map = _day_bucket(ended, {}, now, student_id=user.id)
-
+    current = current_daily_tasks_for_student(user, now=now)
+    days_map = current["days_map"]
     today = to_riyadh(now).date()
     week_start = _week_start_saturday(today)
     week_days = []
@@ -354,7 +460,7 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
             "subject_names": [],
         }
         is_today = d == today
-        status, done, total = _day_status(b, is_today=is_today)
+        status, done, total = _day_status(b, is_today=is_today, now=now)
         if total:
             week_done += done
             week_total += total
@@ -375,15 +481,10 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
             }
         )
 
-    today_bucket = days_map.get(today) or {
-        "tasks": [],
-        "subject_names": [],
-        "subject_ids": [],
-    }
-    today_tasks = today_bucket.get("tasks") or []
+    today_tasks = current["tasks"]
     today_done = sum(1 for t in today_tasks if t.get("is_done"))
     today_total = len(today_tasks)
-    subject_today = " · ".join(today_bucket.get("subject_names") or []) or ""
+    subject_today = " · ".join(current.get("subject_names") or []) or ""
 
     # Past days (before today), most recent first
     past_dates = sorted(
@@ -393,7 +494,7 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
     past = []
     for d in slice_dates:
         b = days_map[d]
-        status, done, total = _day_status(b, is_today=False)
+        status, done, total = _day_status(b, is_today=False, now=now)
         past.append(
             {
                 "date": d.isoformat(),
@@ -410,7 +511,7 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
             }
         )
 
-    streak = _streak(days_map, today)
+    streak = _streak(days_map, today, now=now)
     week_pct = int(round(100 * week_done / week_total)) if week_total else 0
 
     remaining = today_total - today_done

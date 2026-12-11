@@ -55,6 +55,12 @@ export default function Pricing() {
           <div className="inst">
             💳 أو قسّطها على <b>3 دفعات</b> × <b>330 ريال</b>
           </div>
+          <div className="per" style={{ marginTop: 8 }}>
+            القسط ١ بعد التجربة المجانية · القسط ٢ في ١ مارس ٢٠٢٧ · القسط ٣ في ١ أبريل ٢٠٢٧
+          </div>
+          <div className="per" style={{ marginTop: 6, fontSize: 13 }}>
+            لا استرداد نقدي بعد انتهاء التجربة · الأقساط المدفوعة غير قابلة للاسترجاع
+          </div>
           <div className="per" style={{ marginTop: 10 }}>
             📅 صالحة حتى نهاية اختبار التحصيلي — الفترة الثانية
           </div>

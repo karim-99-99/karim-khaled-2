@@ -139,7 +139,14 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "ar"
-TIME_ZONE = env("DJANGO_TIME_ZONE", "Asia/Riyadh")
+# Critical #14 / brief 0.4: store UTC (USE_TZ), platform clock = Asia/Riyadh.
+# Do not run the API as Africa/Cairo — admin/forms assume Saudi wall time.
+_raw_tz = env("DJANGO_TIME_ZONE", "Asia/Riyadh")
+TIME_ZONE = (
+    "Asia/Riyadh"
+    if _raw_tz in ("Africa/Cairo", "Egypt", "Africa/Egypt")
+    else _raw_tz or "Asia/Riyadh"
+)
 USE_I18N = True
 USE_TZ = True
 
@@ -148,7 +155,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.EpochJWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
@@ -157,9 +164,14 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
 }
 
+# Critical #13: stay signed in on the device (~30 days) until Logout.
+# Access is long enough for overnight use; refresh renews the session.
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(env("JWT_ACCESS_MINUTES", "120"))),
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=int(env("JWT_ACCESS_MINUTES", "1440"))
+    ),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=int(env("JWT_REFRESH_DAYS", "30"))),
+    "ROTATE_REFRESH_TOKENS": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
@@ -192,11 +204,25 @@ SUBSCRIPTION_PRICES = {
     "silver": env("PLAN_PRICE_SILVER", "190"),
     "gold": env("PLAN_PRICE_GOLD", "990"),
 }
+PLAN_PRICE_GOLD_INSTALLMENT = env("PLAN_PRICE_GOLD_INSTALLMENT", "330")
+# Cohort due dates for gold installments 2 and 3 (ISO dates, Asia/Riyadh calendar).
+GOLD_INSTALLMENT_2_DUE = env("GOLD_INSTALLMENT_2_DUE", "2027-03-01")
+GOLD_INSTALLMENT_3_DUE = env("GOLD_INSTALLMENT_3_DUE", "2027-04-01")
 # Access period per tier, in days (defaults to one academic year).
 SUBSCRIPTION_DAYS = {
     "silver": int(env("PLAN_DAYS_SILVER", "365")),
     "gold": int(env("PLAN_DAYS_GOLD", "365")),
 }
+
+# --- Stripe (Test keys locally; Live only on the server). Never commit real keys. ---
+STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", "")
+STRIPE_PUBLISHABLE_KEY = env("STRIPE_PUBLISHABLE_KEY", "")
+STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", "")
+# Filled after: python manage.py sync_stripe_catalog
+STRIPE_PRICE_GOLD_INSTALLMENT = env("STRIPE_PRICE_GOLD_INSTALLMENT", "")
+STRIPE_PRICE_GOLD_FULL = env("STRIPE_PRICE_GOLD_FULL", "")
+STRIPE_PRODUCT_GOLD_INSTALLMENT = env("STRIPE_PRODUCT_GOLD_INSTALLMENT", "")
+STRIPE_PRODUCT_GOLD_FULL = env("STRIPE_PRODUCT_GOLD_FULL", "")
 
 # --- Bunny Stream (video protection). Placeholders until real keys are added. ---
 BUNNY_STREAM_LIBRARY_ID = env("BUNNY_STREAM_LIBRARY_ID", "")

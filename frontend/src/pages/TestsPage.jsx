@@ -57,29 +57,36 @@ export default function TestsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    const testsP = hideTeacherTests
-      ? Promise.resolve({ data: [] })
-      : client.get("/teacher-tests/");
-    Promise.all([client.get("/subjects/"), testsP])
-      .then(([subjRes, testsRes]) => {
-        if (cancelled) return;
-        const list = filterSubjectsForUser(subjRes.data.results || subjRes.data || [], user);
-        setSubjects(list);
-        setPicked(list.map((s) => s.id));
-        setTeacherTests(testsRes.data.results || testsRes.data || []);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSubjects([]);
-          setTeacherTests([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    function load() {
+      setLoading(true);
+      const testsP = hideTeacherTests
+        ? Promise.resolve({ data: [] })
+        : client.get("/teacher-tests/");
+      Promise.all([client.get("/subjects/"), testsP])
+        .then(([subjRes, testsRes]) => {
+          if (cancelled) return;
+          const list = filterSubjectsForUser(subjRes.data.results || subjRes.data || [], user);
+          setSubjects(list);
+          setPicked((prev) => (prev.length ? prev : list.map((s) => s.id)));
+          setTeacherTests(testsRes.data.results || testsRes.data || []);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSubjects([]);
+            setTeacherTests([]);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }
+    load();
+    // Medium #33: refresh «السابقة» when returning to this tab after finishing an exam.
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", onFocus);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, user?.role, user?.is_silver, hideTeacherTests]);
@@ -176,7 +183,7 @@ export default function TestsPage() {
           )}
         </div>
         {mode === "previous" ? (
-          <Link to="/results" className="rv">
+          <Link to={t.my_exam_id ? `/results/${t.my_exam_id}` : "/results"} className="rv">
             مراجعة
           </Link>
         ) : mode === "upcoming" ? (

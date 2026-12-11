@@ -243,11 +243,13 @@ export default function TeacherPanel() {
                 {joiningId === next.id ? "…" : "دخول الحصة"}
               </button>
             ) : (
-              <span className="btn dis">دخول الحصة</span>
+              <span className="btn dis" title="يُفعَّل قبل الموعد بـ 10 دقائق">
+                دخول الحصة
+              </span>
             )}
           </div>
         ) : (
-          <div className="next next-empty">لا حصص قادمة في جدولك حالياً</div>
+          <div className="next next-empty">لا توجد حصة قادمة</div>
         )}
       </div>
 

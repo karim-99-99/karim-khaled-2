@@ -9,6 +9,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from core.time_rules import (
+    JOIN_OPEN_BEFORE,
     _tasks_payload_for_ended_session,
     class_state,
     session_ended,
@@ -17,7 +18,6 @@ from core.time_rules import (
 
 RIYADH = ZoneInfo("Asia/Riyadh")
 UTC = dt_timezone.utc
-JOIN_OPEN_BEFORE = timedelta(minutes=10)
 
 
 def _day_bounds_utc(day):
@@ -60,6 +60,24 @@ def _teacher_scope(user):
     group_ids = sorted({l.group_id for l in links})
     subject_ids = sorted({l.subject_id for l in links})
     return group_ids, subject_ids, links
+
+
+def _teacher_sessions_qs(user, group_ids, subject_ids):
+    """
+    Same visibility as SessionViewSet for teachers:
+    sessions assigned to them OR (their groups ∩ subjects).
+    Critical #16: next-class must not miss rows that «حصصي» already shows.
+    """
+    from django.db.models import Q
+
+    from scheduling.models import Session
+
+    q = Q(teacher=user)
+    if group_ids and subject_ids:
+        q |= Q(group_id__in=group_ids, subject_id__in=subject_ids)
+    elif group_ids:
+        q |= Q(group_id__in=group_ids)
+    return Session.objects.filter(q).distinct()
 
 
 def _primary_subject(user, links):
@@ -124,6 +142,7 @@ def _serialize_session(session, now, student_count: int) -> dict:
         "tone": _row_tone(session, now, action),
         "is_rated": bool(getattr(session, "rated_at", None)),
         "can_join": action == "join",
+        "can_end": action == "join",
         "is_extra": session.is_extra,
         "subject_id": session.subject_id,
         "subject_name": session.subject.name if session.subject_id else "",
@@ -184,17 +203,13 @@ def _student_late_days(student, now) -> int:
         if b is None or not b.get("tasks"):
             cursor -= timedelta(days=1)
             continue
-        is_today = cursor == today
-        if is_today:
-            done = sum(1 for t in b["tasks"] if t.get("is_done"))
-            total = len(b["tasks"])
-            if total and done < total:
-                late += 1
-                cursor -= timedelta(days=1)
-                continue
+        st, _done, _total = _day_status(
+            b, is_today=(cursor == today), now=now
+        )
+        if st == "today":
+            # Still before next class start — not late yet.
             cursor -= timedelta(days=1)
             continue
-        st, _done, _total = _day_status(b, is_today=False)
         if st == "complete":
             break
         if st in ("late", "partial"):
@@ -265,15 +280,28 @@ def build_teacher_home(user, *, now=None) -> dict:
     today_start, today_end = _day_bounds_utc(today)
     y_start, y_end = _day_bounds_utc(yesterday)
 
-    # Student counts per group
+    # Student counts per group — active subscribers only (medium #28).
+    from django.db.models import Prefetch
+
+    from billing.models import Subscription
+
     student_links = list(
         GroupStudent.objects.filter(group_id__in=group_ids)
         .select_related("student", "group")
+        .prefetch_related(
+            Prefetch(
+                "student__subscriptions",
+                queryset=Subscription.objects.filter(end_date__gte=today),
+                to_attr="_active_subs",
+            )
+        )
         .order_by("student__full_name", "id")
     ) if group_ids else []
     students_by_group: dict[int, list] = {}
     unique_students = {}
     for gl in student_links:
+        if not gl.student.has_active_subscription:
+            continue
         students_by_group.setdefault(gl.group_id, []).append(gl.student)
         unique_students[gl.student_id] = gl.student
 
@@ -281,21 +309,18 @@ def build_teacher_home(user, *, now=None) -> dict:
         gid: len(students_by_group.get(gid, [])) for gid in group_ids
     }
 
-    # Sessions today + yesterday for scoped groups/subjects
-    sessions = []
-    if group_ids and subject_ids:
-        base_filter = Session.objects.filter(
-            group_id__in=group_ids,
-            subject_id__in=subject_ids,
-            start_time__gte=y_start,
-            start_time__lt=today_end,
-        )
-        sync_session_statuses(base_filter)
-        sessions = list(
-            base_filter.select_related(
-                "subject", "group", "lesson", "teacher"
-            ).order_by("start_time")
-        )
+    # Sessions today + yesterday (same scope as جدول الحصص)
+    scoped = _teacher_sessions_qs(user, group_ids, subject_ids)
+    base_filter = scoped.filter(
+        start_time__gte=y_start,
+        start_time__lt=today_end,
+    )
+    sync_session_statuses(base_filter)
+    sessions = list(
+        base_filter.select_related(
+            "subject", "group", "lesson", "teacher"
+        ).order_by("start_time")
+    )
     today_sessions = [
         s
         for s in sessions
@@ -308,43 +333,34 @@ def build_teacher_home(user, *, now=None) -> dict:
     ]
 
     needs_rating_count = 0
-    if group_ids and subject_ids:
-        for s in Session.objects.filter(
-            group_id__in=group_ids,
-            subject_id__in=subject_ids,
-            rated_at__isnull=True,
-            start_time__lt=now,
-        ).only("id", "start_time", "duration_minutes", "status", "rated_at"):
-            if session_ended(s, now):
-                needs_rating_count += 1
+    for s in scoped.filter(
+        rated_at__isnull=True,
+        start_time__lt=now,
+    ).only("id", "start_time", "duration_minutes", "status", "rated_at"):
+        if session_ended(s, now):
+            needs_rating_count += 1
 
     my_classes = [
         _serialize_session(s, now, group_student_count.get(s.group_id, 0))
         for s in list_sessions
     ]
 
-    # Next class: nearest not-ended among teacher's scope
+    # Next class: nearest not-ended in the same scope as «حصصي»
     next_class = None
-    if group_ids and subject_ids:
-        upcoming = (
-            Session.objects.filter(
-                group_id__in=group_ids,
-                subject_id__in=subject_ids,
+    upcoming = scoped.select_related("subject", "group", "lesson").order_by(
+        "start_time"
+    )
+    for s in upcoming:
+        if not session_ended(s, now):
+            next_class = _serialize_session(
+                s, now, group_student_count.get(s.group_id, 0)
             )
-            .select_related("subject", "group", "lesson")
-            .order_by("start_time")
-        )
-        for s in upcoming:
-            if not session_ended(s, now):
-                next_class = _serialize_session(
-                    s, now, group_student_count.get(s.group_id, 0)
-                )
-                remaining = max(0, int((s.start_time - now).total_seconds()))
-                next_class["remaining_seconds"] = remaining
-                next_class["join_opens_at"] = (
-                    s.start_time - JOIN_OPEN_BEFORE
-                ).isoformat()
-                break
+            remaining = max(0, int((s.start_time - now).total_seconds()))
+            next_class["remaining_seconds"] = remaining
+            next_class["join_opens_at"] = (
+                s.start_time - JOIN_OPEN_BEFORE
+            ).isoformat()
+            break
 
     # Per-group task completion + student rows
     groups_out = []

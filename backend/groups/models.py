@@ -5,7 +5,7 @@ from django.db import models
 class StudyGroup(models.Model):
     """A class group created by an admin. Students and teachers are attached to it."""
 
-    name = models.CharField(max_length=120)
+    name = models.CharField(max_length=120, unique=True)
     description = models.TextField(blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -63,7 +63,17 @@ class GroupTeacher(models.Model):
     )
 
     class Meta:
-        unique_together = ("group", "teacher", "subject")
+        # One teacher per subject inside a group (critical #3).
+        constraints = [
+            models.UniqueConstraint(
+                fields=["group", "subject"],
+                name="uniq_group_one_teacher_per_subject",
+            ),
+            models.UniqueConstraint(
+                fields=["group", "teacher", "subject"],
+                name="uniq_group_teacher_subject",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.teacher.full_name} teaches {self.subject.name} @ {self.group.name}"

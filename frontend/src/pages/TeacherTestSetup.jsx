@@ -20,6 +20,27 @@ const TIER_OPTS = [
   { id: "gold_silver", label: "ذهبي + فضي" },
 ];
 
+function riyadhDateAndTime(iso) {
+  if (!iso) return { date: "", time: "" };
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: "", time: "" };
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Riyadh",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(d)
+    .replace(/\u202f/g, "");
+  return { date, time };
+}
+
 function toIsoLocal(dateStr, timeStr) {
   if (!dateStr || !timeStr) return null;
   // Treat as Asia/Riyadh local wall time → send as ISO without Z; backend parses aware
@@ -28,6 +49,46 @@ function toIsoLocal(dateStr, timeStr) {
   const dt = new Date(Date.UTC(y, m - 1, d, hh - 3, mm || 0)); // Riyadh = UTC+3
   return dt.toISOString();
 }
+
+function riyadhTodayYmd() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function apiErrorMessage(data, fallback = "تعذّر حفظ الاختبار") {
+  if (!data) return fallback;
+  if (typeof data.detail === "string") return data.detail;
+  if (Array.isArray(data.detail)) return data.detail.map(String).join(" · ");
+  const parts = [];
+  for (const [key, val] of Object.entries(data)) {
+    if (key === "detail") continue;
+    if (Array.isArray(val)) parts.push(val.map(String).join(" · "));
+    else if (val != null) parts.push(String(val));
+  }
+  return parts.join(" · ") || fallback;
+}
+
+/** Map API validation keys → form field anchors (medium #23). */
+function apiErrorField(data) {
+  if (!data || typeof data !== "object") return "publish";
+  if (data.name) return "name";
+  if (data.group_ids) return "groups";
+  if (data.lesson_ids) return "lessons";
+  if (data.question_ids) return "questions";
+  if (data.opens_at || data.closes_at) return "date";
+  if (data.duration_value || data.duration_mode) return "duration";
+  return "publish";
+}
+
+const FIELD_ERROR_STYLE = {
+  outline: "2px solid #dc2626",
+  outlineOffset: 2,
+  borderRadius: 10,
+};
 
 /**
  * المدرس يبني اختباراً مسمّى من بنك التجميعات (B4):
@@ -59,11 +120,47 @@ export default function TeacherTestSetup() {
   const [durationMode, setDurationMode] = useState("whole");
   const [durationValue, setDurationValue] = useState(45);
   const [myTests, setMyTests] = useState([]);
+  const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingBank, setLoadingBank] = useState(false);
   const [showAllQs, setShowAllQs] = useState(false);
+
+  function showError(message, field = "publish") {
+    setError(message);
+    setErrorField(field);
+    // Sticky summary stays in view; also scroll the missing field into view.
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-tt-field="${field}"]`);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      const focusable = el?.querySelector?.("input,textarea,select,button,[tabindex]");
+      if (focusable && typeof focusable.focus === "function") {
+        try {
+          focusable.focus({ preventScroll: true });
+        } catch {
+          focusable.focus();
+        }
+      }
+    });
+  }
+
+  function clearError() {
+    setError("");
+    setErrorField("");
+  }
+
+  function FieldHint({ field }) {
+    if (!error || errorField !== field) return null;
+    return (
+      <div className="error-text" role="alert" style={{ marginTop: 8 }}>
+        {error}
+      </div>
+    );
+  }
 
   function loadTests() {
     client
@@ -146,10 +243,10 @@ export default function TeacherTestSetup() {
   }, [bank, levelFilter, tier]);
 
   function pickAuto() {
-    setError("");
+    clearError();
     const total = easyN + medN + hardN;
     if (total !== autoCount) {
-      setError(`توزيع الصعوبة يجب أن يساوي ${autoCount} (حالياً ${total})`);
+      showError(`توزيع الصعوبة يجب أن يساوي ${autoCount} (حالياً ${total})`, "questions");
       return;
     }
     const byDiff = { easy: [], medium: [], hard: [] };
@@ -164,7 +261,7 @@ export default function TeacherTestSetup() {
       ...shuffle(byDiff.hard).slice(0, hardN),
     ];
     if (picked.length < autoCount) {
-      setError(`المتوفر ${picked.length} سؤال فقط من المطلوب ${autoCount}`);
+      showError(`المتوفر ${picked.length} سؤال فقط من المطلوب ${autoCount}`, "questions");
     }
     setSelectedQs(picked.map((q) => q.id));
     setShowAllQs(false);
@@ -181,7 +278,7 @@ export default function TeacherTestSetup() {
         (q.lesson_id === cur.lesson_id || q.sub_lesson_id === cur.sub_lesson_id),
     );
     if (!pool.length) {
-      setError("لا بديل بنفس العنوان والصعوبة");
+      showError("لا بديل بنفس العنوان والصعوبة", "questions");
       return;
     }
     const next = pool[Math.floor(Math.random() * pool.length)];
@@ -189,47 +286,133 @@ export default function TeacherTestSetup() {
   }
 
   async function saveTest(publish = true) {
-    setError("");
+    clearError();
     setMsg("");
     if (!name.trim()) {
-      setError("اكتب اسم الاختبار");
+      showError("اكتب اسم الاختبار", "name");
       return;
     }
     if (selectedLessons.length === 0) {
-      setError("اختر درساً واحداً على الأقل");
+      showError("اختر درساً واحداً على الأقل", "lessons");
       return;
     }
     if (selectedQs.length === 0) {
-      setError("اختر سؤالاً واحداً على الأقل من التجميعات");
+      showError("اختر سؤالاً واحداً على الأقل من التجميعات", "questions");
       return;
     }
+    if (publish && selectedGroups.length === 0) {
+      showError("اختر مجموعة واحدة على الأقل قبل النشر", "groups");
+      return;
+    }
+
+    const opensAt = toIsoLocal(testDate, opensTime);
+    const closesAt = toIsoLocal(testDate, closesTime);
+    if (testDate) {
+      if (testDate < riyadhTodayYmd()) {
+        showError("لا يمكن اختيار تاريخ ماضٍ للاختبار", "date");
+        return;
+      }
+      if (opensAt && closesAt && new Date(closesAt) <= new Date(opensAt)) {
+        showError("موعد الإغلاق يجب أن يكون بعد موعد الفتح", "date");
+        return;
+      }
+      if (opensAt && closesAt) {
+        const windowSec = (new Date(closesAt) - new Date(opensAt)) / 1000;
+        const dur = Number(durationValue) || (durationMode === "whole" ? 45 : 90);
+        const needed =
+          durationMode === "whole" ? dur * 60 : dur * selectedQs.length;
+        if (needed > windowSec) {
+          showError(
+            durationMode === "whole"
+              ? "مدة الاختبار أطول من نافذة الفتح والإغلاق"
+              : "مجموع وقت الأسئلة أطول من نافذة الفتح والإغلاق",
+            "duration",
+          );
+          return;
+        }
+      }
+    }
+
+    const payload = {
+      name: name.trim(),
+      subject: Number(subjectId),
+      lesson_ids: selectedLessons.map(Number),
+      question_ids: selectedQs.map(Number),
+      group_ids: selectedGroups.map(Number),
+      review_mode: reviewMode,
+      is_published: publish,
+      opens_at: opensAt,
+      closes_at: closesAt,
+      duration_mode: durationMode,
+      duration_value: Number(durationValue) || (durationMode === "whole" ? 45 : 90),
+    };
+
     setBusy(true);
     try {
-      await client.post("/teacher-tests/", {
-        name: name.trim(),
-        subject: Number(subjectId),
-        lesson_ids: selectedLessons.map(Number),
-        question_ids: selectedQs.map(Number),
-        group_ids: selectedGroups.map(Number),
-        review_mode: reviewMode,
-        is_published: publish,
-        opens_at: toIsoLocal(testDate, opensTime),
-        closes_at: toIsoLocal(testDate, closesTime),
-        duration_mode: durationMode,
-        duration_value: Number(durationValue) || (durationMode === "whole" ? 45 : 90),
-      });
-      setMsg(
-        publish
-          ? `تم نشر الاختبار «${name.trim()}» — يظهر للطلاب في صفحة الاختبارات.`
-          : `تم حفظ المسودة «${name.trim()}».`,
-      );
-      setName("");
-      setSelectedQs([]);
+      if (editingId) {
+        await client.put(`/teacher-tests/${editingId}/`, payload);
+        setMsg(
+          publish
+            ? `تم تحديث الاختبار «${name.trim()}».`
+            : `تم حفظ تعديلات المسودة «${name.trim()}».`,
+        );
+      } else {
+        await client.post("/teacher-tests/", payload);
+        setMsg(
+          publish
+            ? `تم نشر الاختبار «${name.trim()}» — يظهر للطلاب في صفحة الاختبارات.`
+            : `تم حفظ المسودة «${name.trim()}».`,
+        );
+      }
+      resetForm();
       loadTests();
     } catch (e) {
-      setError(e.response?.data?.detail || "تعذّر حفظ الاختبار");
+      const data = e.response?.data;
+      showError(apiErrorMessage(data), apiErrorField(data));
     } finally {
       setBusy(false);
+    }
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setName("");
+    setSelectedQs([]);
+    setSelectedLessons([]);
+    setSelectedGroups([]);
+    setTestDate("");
+    setOpensTime("16:00");
+    setClosesTime("22:00");
+    setReviewMode("final");
+    setDurationMode("whole");
+    setDurationValue(45);
+    setShowAllQs(false);
+    clearError();
+  }
+
+  async function startEdit(t) {
+    clearError();
+    setMsg("");
+    try {
+      const res = await client.get(`/teacher-tests/${t.id}/`);
+      const row = res.data || t;
+      setEditingId(row.id);
+      setName(row.name || "");
+      setSelectedLessons((row.lesson_ids || []).map(Number));
+      setSelectedQs((row.question_ids || []).map(Number));
+      setSelectedGroups((row.group_ids || []).map(Number));
+      setReviewMode(row.review_mode || "final");
+      setDurationMode(row.duration_mode || "whole");
+      setDurationValue(row.duration_value || 45);
+      const openParts = riyadhDateAndTime(row.opens_at);
+      const closeParts = riyadhDateAndTime(row.closes_at);
+      setTestDate(openParts.date || closeParts.date || "");
+      if (openParts.time) setOpensTime(openParts.time);
+      if (closeParts.time) setClosesTime(closeParts.time);
+      setShowAllQs(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      showError(e.response?.data?.detail || "تعذّر تحميل الاختبار للتعديل", "publish");
     }
   }
 
@@ -237,9 +420,10 @@ export default function TeacherTestSetup() {
     if (!confirm("حذف هذا الاختبار؟")) return;
     try {
       await client.delete(`/teacher-tests/${id}/`);
+      if (editingId === id) resetForm();
       loadTests();
     } catch (e) {
-      setError(e.response?.data?.detail || "تعذّر الحذف");
+      showError(e.response?.data?.detail || "تعذّر الحذف", "publish");
     }
   }
 
@@ -256,7 +440,7 @@ export default function TeacherTestSetup() {
         .filter((g) => selectedGroups.includes(g.id))
         .map((g) => g.name)
         .join("، ")
-    : "كل مجموعاتك";
+    : "اختر مجموعة";
 
   if (!canTeach) {
     return (
@@ -290,23 +474,39 @@ export default function TeacherTestSetup() {
         <div>
           <div className="card form-card" style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 20, marginTop: 0 }}>1 · بيانات الاختبار</h2>
-            <div className="form-group">
+            <div
+              className="form-group"
+              data-tt-field="name"
+              style={errorField === "name" ? FIELD_ERROR_STYLE : undefined}
+            >
               <label>اسم الاختبار</label>
               <input
                 className="form-control"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (errorField === "name") clearError();
+                }}
                 placeholder="مثال: مراجعة الوحدة الأولى"
+                aria-invalid={errorField === "name"}
               />
+              <FieldHint field="name" />
             </div>
-            <div className="form-group">
-              <label>المجموعات (مجموعاتك فقط)</label>
+            <div
+              className="form-group"
+              data-tt-field="groups"
+              style={errorField === "groups" ? FIELD_ERROR_STYLE : undefined}
+            >
+              <label>المجموعات (إلزامي عند النشر)</label>
               <div className="filter-row">
                 {groups.map((g) => (
                   <span
                     key={g.id}
                     className={`chip ${selectedGroups.includes(g.id) ? "active" : ""}`}
-                    onClick={() => toggleGroup(g.id)}
+                    onClick={() => {
+                      toggleGroup(g.id);
+                      if (errorField === "groups") clearError();
+                    }}
                     role="button"
                     tabIndex={0}
                   >
@@ -317,19 +517,30 @@ export default function TeacherTestSetup() {
                   <span style={{ color: "var(--text-muted)" }}>لا مجموعات مرتبطة بحسابك</span>
                 )}
               </div>
+              <p style={{ color: "var(--text-muted)", fontSize: 13, margin: "8px 0 0" }}>
+                يظهر الاختبار فقط لطلاب المجموعات المحددة — لا يوجد خيار «كل مجموعاتك».
+              </p>
+              <FieldHint field="groups" />
             </div>
           </div>
 
           <div className="card form-card" style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 20, marginTop: 0 }}>2 · الأسئلة</h2>
-            <div className="form-group">
+            <div
+              className="form-group"
+              data-tt-field="lessons"
+              style={errorField === "lessons" ? FIELD_ERROR_STYLE : undefined}
+            >
               <label>الدروس ({selectedLessons.length} محدد)</label>
               <div className="filter-row">
                 {lessons.map((l) => (
                   <span
                     key={l.id}
                     className={`chip ${selectedLessons.includes(l.id) ? "active" : ""}`}
-                    onClick={() => toggleLesson(l.id)}
+                    onClick={() => {
+                      toggleLesson(l.id);
+                      if (errorField === "lessons") clearError();
+                    }}
                     role="button"
                     tabIndex={0}
                   >
@@ -337,6 +548,7 @@ export default function TeacherTestSetup() {
                   </span>
                 ))}
               </div>
+              <FieldHint field="lessons" />
             </div>
 
             <div style={{ display: "flex", background: "#f1f3f6", borderRadius: 12, padding: 4, marginBottom: 14 }}>
@@ -479,6 +691,13 @@ export default function TeacherTestSetup() {
               </>
             )}
 
+            <div
+              data-tt-field="questions"
+              style={errorField === "questions" ? { ...FIELD_ERROR_STYLE, marginTop: 12, padding: 8 } : undefined}
+            >
+              <FieldHint field="questions" />
+            </div>
+
             {selectedMeta.length > 0 && (
               <div style={{ marginTop: 16 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
@@ -529,21 +748,66 @@ export default function TeacherTestSetup() {
 
           <div className="card form-card" style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 20, marginTop: 0 }}>3 · موعد الاختبار ومدته</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
+            <div
+              data-tt-field="date"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr 1fr",
+                gap: 14,
+                ...(errorField === "date" ? FIELD_ERROR_STYLE : {}),
+              }}
+            >
               <div className="form-group">
-                <label>اليوم</label>
-                <input className="form-control" type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} />
+                <label>اليوم (بتوقيت السعودية)</label>
+                <input
+                  className="form-control"
+                  type="date"
+                  value={testDate}
+                  onChange={(e) => {
+                    setTestDate(e.target.value);
+                    if (errorField === "date") clearError();
+                  }}
+                />
               </div>
               <div className="form-group">
-                <label>يفتح الساعة</label>
-                <input className="form-control" type="time" value={opensTime} onChange={(e) => setOpensTime(e.target.value)} />
+                <label>يفتح الساعة (سعودية)</label>
+                <input
+                  className="form-control"
+                  type="time"
+                  value={opensTime}
+                  onChange={(e) => {
+                    setOpensTime(e.target.value);
+                    if (errorField === "date") clearError();
+                  }}
+                />
               </div>
               <div className="form-group">
-                <label>يُغلق الساعة</label>
-                <input className="form-control" type="time" value={closesTime} onChange={(e) => setClosesTime(e.target.value)} />
+                <label>يُغلق الساعة (سعودية)</label>
+                <input
+                  className="form-control"
+                  type="time"
+                  value={closesTime}
+                  onChange={(e) => {
+                    setClosesTime(e.target.value);
+                    if (errorField === "date") clearError();
+                  }}
+                />
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 8 }}>
+            <FieldHint field="date" />
+            <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8 }}>
+              مواعيد الاختبار بتوقيت السعودية (مكة المكرمة).
+            </p>
+            <div
+              data-tt-field="duration"
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: 14,
+                marginTop: 8,
+                ...(errorField === "duration" ? FIELD_ERROR_STYLE : {}),
+              }}
+            >
               <button
                 type="button"
                 className="card"
@@ -607,6 +871,7 @@ export default function TeacherTestSetup() {
                 )}
               </button>
             </div>
+            <FieldHint field="duration" />
 
             <div className="form-group" style={{ marginTop: 16 }}>
               <label>المراجعة للطلاب</label>
@@ -623,7 +888,6 @@ export default function TeacherTestSetup() {
             </div>
           </div>
 
-          {error && <div className="error-text">{error}</div>}
           {msg && <div className="banner" style={{ marginBottom: 12 }}>{msg}</div>}
         </div>
 
@@ -656,28 +920,59 @@ export default function TeacherTestSetup() {
               {durationMode === "whole" ? "دقيقة" : "ث/سؤال"}
             </div>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => saveTest(true)}
-            style={{
-              display: "block",
-              width: "100%",
-              background: "#fff",
-              color: "#0d3b70",
-              textAlign: "center",
-              borderRadius: 14,
-              padding: 14,
-              fontWeight: 800,
-              fontSize: 18,
-              border: 0,
-              cursor: "pointer",
-            }}
-          >
-            {busy ? "…" : "نشر الاختبار ←"}
-          </button>
+          <div data-tt-field="publish">
+            {error ? (
+              <div
+                role="alert"
+                style={{
+                  background: "#fef2f2",
+                  color: "#991b1b",
+                  border: "1px solid #fecaca",
+                  borderRadius: 12,
+                  padding: "10px 12px",
+                  marginBottom: 10,
+                  fontSize: 14,
+                  fontWeight: 700,
+                }}
+              >
+                {error}
+              </div>
+            ) : null}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => saveTest(true)}
+              style={{
+                display: "block",
+                width: "100%",
+                background: "#fff",
+                color: "#0d3b70",
+                textAlign: "center",
+                borderRadius: 14,
+                padding: 14,
+                fontWeight: 800,
+                fontSize: 18,
+                border: error ? "2px solid #dc2626" : 0,
+                cursor: "pointer",
+              }}
+            >
+              {busy ? "…" : editingId ? "حفظ التعديلات ←" : "نشر الاختبار ←"}
+            </button>
+          </div>
+          {editingId ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ display: "block", width: "100%", marginTop: 8, color: "#fff" }}
+              onClick={resetForm}
+            >
+              إلغاء التعديل
+            </button>
+          ) : null}
           <p style={{ textAlign: "center", opacity: 0.8, fontSize: 13, margin: "10px 0 0" }}>
-            يظهر للطلاب في صفحة الاختبارات (بدون أقسام 22)
+            {editingId
+              ? "تعديل اختبار موجود — التغييرات تظهر للطلاب فور الحفظ"
+              : "يظهر للطلاب في صفحة الاختبارات (بدون أقسام 22)"}
           </p>
         </aside>
       </div>
@@ -708,9 +1003,18 @@ export default function TeacherTestSetup() {
               </div>
             </div>
             {(t.created_by === user?.id || user?.role === "admin") && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeTest(t.id)}>
-                حذف
-              </button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => startEdit(t)}
+                >
+                  تعديل
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeTest(t.id)}>
+                  حذف
+                </button>
+              </div>
             )}
           </div>
         ))}

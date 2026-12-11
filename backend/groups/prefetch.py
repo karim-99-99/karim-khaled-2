@@ -27,6 +27,16 @@ def active_subs_prefetch(prefix=""):
     )
 
 
+def all_subs_prefetch(prefix=""):
+    """All subscription rows → `_all_subs` (for expired vs never-subscribed)."""
+    path = f"{prefix}subscriptions"
+    return Prefetch(
+        path,
+        queryset=Subscription.objects.order_by("-end_date"),
+        to_attr="_all_subs",
+    )
+
+
 def study_group_queryset(base=None):
     """Annotated + prefetched queryset for StudyGroup list endpoints."""
     from .models import StudyGroup
@@ -38,6 +48,12 @@ def study_group_queryset(base=None):
             _active_count_ann=Count(
                 "student_links__student",
                 filter=Q(student_links__student__subscriptions__end_date__gte=today()),
+                distinct=True,
+            ),
+            # Any subscription row ever (active or past) — used to split expired vs none.
+            _ever_subscribed_ann=Count(
+                "student_links__student",
+                filter=Q(student_links__student__subscriptions__isnull=False),
                 distinct=True,
             ),
         )
@@ -52,5 +68,6 @@ def study_group_queryset(base=None):
 
 def group_student_links_queryset(group):
     return group.student_links.select_related("student").prefetch_related(
-        active_subs_prefetch("student__")
+        active_subs_prefetch("student__"),
+        all_subs_prefetch("student__"),
     )

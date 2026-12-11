@@ -20,9 +20,10 @@ export default function Terms() {
               need a parent or guardian to create the account and make payments.
             </li>
             <li>
-              Subscriptions are prepaid for a fixed term (30, 90 or 365 days) at the
-              prices and currency shown on the Pricing page and again at checkout, and{" "}
-              <strong>do not auto-renew</strong>.
+              The Gold plan is {BUSINESS.goldPriceSar} SAR, payable in full or in{" "}
+              {BUSINESS.goldInstallmentCount} invoices of {BUSINESS.goldInstallmentSar}{" "}
+              SAR (after free trial, then {BUSINESS.goldInstallment2Due}, then{" "}
+              {BUSINESS.goldInstallment3Due}). Plans <strong>do not auto-renew</strong>.
             </li>
             <li>
               Payments are processed securely by {BUSINESS.paymentProcessor}; we never
@@ -34,8 +35,9 @@ export default function Terms() {
               termination without refund.
             </li>
             <li>
-              Refunds follow the Refund &amp; Cancellation policy. Governing law:{" "}
-              {BUSINESS.governingLaw}.
+              After the free trial ends, paid amounts are non-refundable (see Refund
+              policy), except duplicate/unauthorised charges or unfixable technical
+              faults. Governing law: {BUSINESS.governingLaw}.
             </li>
           </ul>
         </>
@@ -73,8 +75,19 @@ export default function Terms() {
             إتمام الدفع.
           </li>
           <li>
-            الاشتراك <strong>مدفوع مقدّماً لمدة محددة</strong> معلنة مع كل باقة (الفضية أو
-            الذهبية) ولا يتجدد تلقائياً. لا يُخصم أي مبلغ دون أن تختار الاشتراك بنفسك.
+            الباقة الذهبية حالياً{" "}
+            <strong>{BUSINESS.goldPriceSar} ر.س</strong>، ويمكن تقسيطها إلى{" "}
+            <strong>
+              {BUSINESS.goldInstallmentCount} × {BUSINESS.goldInstallmentSar} ر.س
+            </strong>
+            : القسط الأول بعد انتهاء التجربة المجانية، ثم{" "}
+            <strong>{BUSINESS.goldInstallment2LabelAr}</strong>، ثم{" "}
+            <strong>{BUSINESS.goldInstallment3LabelAr}</strong>. الاشتراك لا يتجدد
+            تلقائياً.
+          </li>
+          <li>
+            المسار العادي شبه أوتوماتيك: نصدر فاتورة/رابط دفع لكل قسط في موعده ويدفع
+            الطالب من الرابط. العروض الخاصة أو المواعيد المختلفة يعدّها المدير يدوياً.
           </li>
           <li>
             تتم معالجة المدفوعات عبر مزوّد دفع آمن ({BUSINESS.paymentProcessor}). لا نخزّن
@@ -88,17 +101,20 @@ export default function Terms() {
             الأسعار شاملة الضرائب المطبقة ما لم يُذكر خلاف ذلك. قد تضيف البنوك رسوم تحويل
             عملة خارج نطاق سيطرتنا.
           </li>
-          <li>يبدأ الاشتراك فور نجاح الدفع، ويُضاف إلى نهاية أي اشتراك نشط حالياً.</li>
+          <li>
+            بعد نجاح القسط الأول (أو السداد الكامل) يُفعَّل الوصول وفق جدول الحصص: يُفتح ما
+            حان موعده فقط، ويبقى ما سبق متاحاً، وما لم يحن موعده مقفلاً.
+          </li>
         </ul>
       </LegalSection>
 
       <LegalSection title="٤. الاسترداد والإلغاء">
         <p>
           تنطبق <Link to="/refund-policy"><strong>سياسة الاسترداد والإلغاء</strong></Link>{" "}
-          وهي جزء لا يتجزأ من هذه الشروط. باختصار: استرداد كامل خلال{" "}
-          {BUSINESS.refundWindowDays} أيام من الشراء بشرط ألا يتجاوز استهلاك المحتوى{" "}
-          {BUSINESS.refundMaxUsagePercent}٪، ولا استرداد لباقة سبقها عرض تجريبي، واسترداد
-          كامل في حالات الخصم المكرر أو العطل التقني.
+          وهي جزء لا يتجزأ من هذه الشروط. باختصار:{" "}
+          <strong>لا استرداد نقدي بعد انتهاء الفترة التجريبية المجانية</strong>، و{" "}
+          <strong>أي قسط مدفوع غير قابل للاسترداد</strong>، مع استثناء الخصم المكرر أو
+          الدفع دون تفويض أو عطل تقني من جهتنا لا يُصلح خلال ٣ أيام عمل.
         </p>
       </LegalSection>
 

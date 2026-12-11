@@ -169,26 +169,33 @@ def build_subject_levels(user, period: str, now=None) -> list[dict]:
                 }
             )
             continue
-        ans = ExamAnswer.objects.filter(
-            exam_id__in=exam_ids, question__subject_id=subj.id
+        # Medium #25: count by exam.subject (not answers leaking across subjects).
+        subj_exam_ids = list(
+            _finished_exams(user, types, start, end)
+            .filter(subject_id=subj.id)
+            .values_list("id", flat=True)
         )
+        if not subj_exam_ids:
+            rows.append(
+                {
+                    "id": subj.id,
+                    "name": subj.name,
+                    "theme_key": subj.theme_key or "",
+                    "percent": None,
+                    "attempt_count": 0,
+                }
+            )
+            continue
+        ans = ExamAnswer.objects.filter(exam_id__in=subj_exam_ids)
         total = ans.count()
         correct = ans.filter(is_correct=True).count()
-        attempt_count = (
-            ExamAnswer.objects.filter(
-                exam_id__in=exam_ids, question__subject_id=subj.id
-            )
-            .values("exam_id")
-            .distinct()
-            .count()
-        )
         rows.append(
             {
                 "id": subj.id,
                 "name": subj.name,
                 "theme_key": subj.theme_key or "",
                 "percent": _score(correct, total),
-                "attempt_count": attempt_count,
+                "attempt_count": len(subj_exam_ids),
             }
         )
     return rows

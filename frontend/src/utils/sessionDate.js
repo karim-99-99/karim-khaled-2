@@ -121,7 +121,7 @@ export function formatSessionWhen(iso, { withWeekday = true } = {}) {
 
 const ARAB_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
-/** Value for <input type="datetime-local"> in Asia/Riyadh, not UTC. */
+/** Value for <input type="datetime-local"> in Asia/Riyadh, not browser local. */
 export function toDatetimeLocalValue(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -137,6 +137,36 @@ export function toDatetimeLocalValue(iso) {
   }).formatToParts(d);
   const get = (type) => parts.find((p) => p.type === type)?.value || "";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/**
+ * Treat datetime-local wall time as Asia/Riyadh and send UTC ISO.
+ * Avoids Egypt-browser local offset leaking into the API.
+ */
+export function riyadhDatetimeLocalToIso(localValue) {
+  if (!localValue) return null;
+  const [datePart, timePart] = String(localValue).split("T");
+  if (!datePart || !timePart) return null;
+  const [y, m, d] = datePart.split("-").map(Number);
+  const [hh, mm] = timePart.split(":").map(Number);
+  if (![y, m, d, hh].every((n) => Number.isFinite(n))) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d, hh - 3, mm || 0, 0));
+  return dt.toISOString();
+}
+
+/** Hint under admin time fields: Egypt clock for the same instant (winter offset). */
+export function egyptClockHintFromRiyadhLocal(localValue) {
+  const iso = riyadhDatetimeLocalToIso(localValue);
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const time = d.toLocaleTimeString("en-GB", {
+    timeZone: "Africa/Cairo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `يقابل تقريباً ${time} بتوقيت مصر (للمراجعة)`;
 }
 
 export function toArabicDigits(value) {
@@ -169,6 +199,61 @@ export function effectiveSessionStatus(session, now = new Date()) {
   if (now < start) return "scheduled";
   if (now <= end) return "live";
   return "done";
+}
+
+/** Minutes before start when teachers may open the room (QA #18). */
+export const JOIN_OPEN_BEFORE_MS = 10 * 60_000;
+
+/**
+ * Join CTA state shared by schedule / home (Critical #18).
+ * Students: only after teacher joined. Teachers: from 10 minutes before start.
+ */
+export function sessionJoinUi(session, { role = "student", now = new Date() } = {}) {
+  if (!session) {
+    return { canJoin: false, hint: "", ended: true };
+  }
+  const status = effectiveSessionStatus(session, now);
+  const ended = status === "done";
+  if (ended) {
+    return { canJoin: false, hint: "انتهت الحصة", ended: true };
+  }
+
+  const start = new Date(session.start_time);
+  const when = formatSessionWhen(session.start_time);
+  const startsLabel =
+    when.weekday && when.time ? `تبدأ ${when.weekday} ${when.time}` : "لم تبدأ بعد";
+
+  if (role === "teacher" || role === "admin") {
+    if (role === "admin") {
+      return { canJoin: true, hint: "", ended: false };
+    }
+    const opensAt = Number.isNaN(start.getTime())
+      ? null
+      : new Date(start.getTime() - JOIN_OPEN_BEFORE_MS);
+    if (opensAt && now >= opensAt) {
+      return { canJoin: true, hint: "", ended: false };
+    }
+    return {
+      canJoin: false,
+      hint: "يُفعَّل قبل الموعد بـ 10 دقائق",
+      ended: false,
+      startsLabel,
+    };
+  }
+
+  // Student (brief 1.3)
+  if (session.teacher_joined_zoom || session.can_join) {
+    return { canJoin: true, hint: "", ended: false };
+  }
+  if (!Number.isNaN(start.getTime()) && now >= start) {
+    return { canJoin: false, hint: "ستبدأ قريبًا", ended: false, startsLabel };
+  }
+  return {
+    canJoin: false,
+    hint: session.join_hint || startsLabel,
+    ended: false,
+    startsLabel,
+  };
 }
 
 export function statusLabel(status) {

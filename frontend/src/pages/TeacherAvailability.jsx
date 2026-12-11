@@ -58,6 +58,14 @@ function fmtLabel(hm) {
   return `${h12}:${String(m).padStart(2, "0")} ${suffix}`;
 }
 
+function arHours(n) {
+  const h = Math.round(Number(n) || 0);
+  if (h === 1) return "ساعة واحدة";
+  if (h === 2) return "ساعتان";
+  if (h >= 3 && h <= 10) return `${h} ساعات`;
+  return `${h} ساعة`;
+}
+
 function hoursOf(slot) {
   return (parseHM(slot.end_time) - parseHM(slot.start_time)) / 60;
 }
@@ -377,6 +385,40 @@ export default function TeacherAvailability() {
         <Link to="/teacher/schedule?tab=past">الحصص السابقة</Link>
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          disabled={busy || loading}
+          onClick={async () => {
+            setErr("");
+            setMsg("");
+            setBusy(true);
+            try {
+              const prev = isoDate(addDays(week, -7));
+              const res = await client.get("/teacher/availability/", {
+                params: { week: prev },
+              });
+              const rows = (res.data?.slots || []).map((s) => ({
+                id: uid(),
+                weekday: Number(s.weekday),
+                start_time: String(s.start_time).slice(0, 5),
+                end_time: String(s.end_time).slice(0, 5),
+              }));
+              if (!rows.length) {
+                setErr("لا مواعيد في الأسبوع الماضي لنسخها");
+                return;
+              }
+              setSlots(normalizeSlots(rows).map((s) => ({ ...s, id: uid() })));
+              setMsg("تم نسخ مواعيد الأسبوع الماضي — احفظ لحفظها لهذا الأسبوع");
+            } catch {
+              setErr("تعذّر نسخ مواعيد الأسبوع الماضي");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          نسخ مواعيد الأسبوع الماضي
+        </button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, -7))}>
           الأسبوع السابق
         </button>
@@ -455,7 +497,7 @@ export default function TeacherAvailability() {
                         const bad = isBad(s);
                         const style = slotStyle(s);
                         const label = bad
-                          ? `${Math.round(hoursOf(s))} ساعة ⚠`
+                          ? `${arHours(hoursOf(s))} ⚠`
                           : `${fmtLabel(s.start_time)} – ${fmtLabel(s.end_time)}`;
                         return (
                           <div
@@ -538,7 +580,7 @@ export default function TeacherAvailability() {
           <div className="card side">
             <div className="card-h">
               <h2>فتراتي المتاحة</h2>
-              <span className="pill">{Math.round(totalHours)} ساعة</span>
+              <span className="pill">{arHours(totalHours)}</span>
             </div>
             {slots.length === 0 && (
               <p className="mut">لم تُحدَّد فترات بعد — اسحب على الجدول.</p>

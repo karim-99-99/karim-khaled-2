@@ -13,7 +13,7 @@ export default function OpenExams() {
   const [busyId, setBusyId] = useState(null);
 
   async function removeExam(exam) {
-    if (!window.confirm("حذف الاختبار ده؟ مش هيفضل محفوظ، وتقدر تبدأ واحد جديد بعدين.")) return;
+    if (!window.confirm("هل تريد حذف هذا الاختبار؟ لن يُحفظ، ويمكنك بدء اختبار جديد لاحقاً.")) return;
     setBusyId(exam.id);
     try {
       await client.delete(`/exams/${exam.id}/`);
@@ -46,7 +46,7 @@ export default function OpenExams() {
     <section className="card" style={{ marginBottom: 14, padding: 14 }}>
       <b>اختبارات لم تكتمل</b>
       <p style={{ margin: "4px 0 10px", color: "var(--text-muted)", fontSize: 13 }}>
-        خرجت قبل الإنهاء. كمّل الاختبار، أو احذفه لو مش عايز تكمل.
+        لم تُكمل هذا الاختبار. يمكنك إكماله أو حذفه.
       </p>
       {rows.map((exam) => (
         <div

@@ -1,8 +1,6 @@
 from django.contrib import admin
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import TokenRefreshView
-
 from accounts.parent_views import (
     admin_parent_link,
     my_parent_link,
@@ -13,6 +11,7 @@ from accounts.telegram_views import telegram_complete, telegram_start, telegram_
 from accounts.views import (
     LoginView,
     MeView,
+    RefreshView,
     RegisterView,
     admin_accounts,
     available_students,
@@ -57,12 +56,26 @@ from assessments.views import (
 from billing.views import (
     AdminPaymentViewSet,
     AdminSubscriptionViewSet,
+    admin_activate_trial,
+    admin_create_billing_offer,
     admin_grant_subscription,
+    admin_issue_due_installments,
+    admin_mark_offer_paid,
+    admin_set_custom_installments,
     checkout,
     my_subscription,
+    open_my_installment,
+    open_my_offer,
+    request_my_free_trial,
+    stripe_webhook,
     subscription_plans,
 )
-from catalog.views import LessonSectionViewSet, LessonViewSet, SubjectViewSet
+from catalog.views import (
+    LessonSectionViewSet,
+    LessonViewSet,
+    SubjectViewSet,
+    admin_lesson_unlocks,
+)
 from core.views import (
     health,
     home_free_content,
@@ -105,7 +118,7 @@ api_patterns = [
     # Auth
     path("auth/register/", RegisterView.as_view()),
     path("auth/login/", LoginView.as_view()),
-    path("auth/refresh/", TokenRefreshView.as_view()),
+    path("auth/refresh/", RefreshView.as_view()),
     path("auth/me/", MeView.as_view()),
     path("auth/change-password/", change_password),
     path("auth/telegram/status/", telegram_status),
@@ -138,7 +151,23 @@ api_patterns = [
     path("admin/users/<int:user_id>/set-subject/", set_teacher_subject),
     path("admin/users/<int:user_id>/set-password/", set_user_password),
     path("admin/users/<int:user_id>/delete/", delete_user),
+    path("admin/lesson-unlocks/", admin_lesson_unlocks),
     path("admin/users/<int:user_id>/grant-subscription/", admin_grant_subscription),
+    path("admin/users/<int:user_id>/activate-trial/", admin_activate_trial),
+    path(
+        "admin/users/<int:user_id>/billing/custom-installments/",
+        admin_set_custom_installments,
+    ),
+    path(
+        "admin/users/<int:user_id>/billing/offers/",
+        admin_create_billing_offer,
+    ),
+    path(
+        "admin/users/<int:user_id>/billing/offers/<int:offer_id>/mark-paid/",
+        admin_mark_offer_paid,
+    ),
+    path("admin/billing/issue-due-installments/", admin_issue_due_installments),
+    path("stripe/webhook/", stripe_webhook),
     # Bulk question import (must precede the router's collection-questions/<pk>/)
     path("collection-questions/import/", ImportCollectionQuestionsView.as_view()),
     path("homework-questions/import/", ImportHomeworkQuestionsView.as_view()),
@@ -154,7 +183,9 @@ api_patterns = [
     path("teacher-tests/", TeacherTestViewSet.as_view({"get": "list", "post": "create"})),
     path(
         "teacher-tests/<int:pk>/",
-        TeacherTestViewSet.as_view({"delete": "destroy"}),
+        TeacherTestViewSet.as_view(
+            {"get": "retrieve", "put": "update", "patch": "update", "delete": "destroy"}
+        ),
     ),
     path("exams/<int:exam_id>/", ExamDetailView.as_view()),
     path("exams/<int:exam_id>/answer/", AnswerView.as_view()),
@@ -169,6 +200,9 @@ api_patterns = [
     path("subscription/", my_subscription),
     path("subscription/plans/", subscription_plans),
     path("subscription/checkout/", checkout),
+    path("subscription/trial/request/", request_my_free_trial),
+    path("subscription/installments/open/", open_my_installment),
+    path("subscription/offers/open/", open_my_offer),
     # Teacher scheduling helpers
     path("teacher/assignments/", teacher_assignments),
     path("teacher/availability/", teacher_availability),

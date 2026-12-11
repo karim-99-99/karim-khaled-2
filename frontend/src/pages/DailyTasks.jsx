@@ -53,7 +53,9 @@ function TaskList({ tasks, past }) {
           </small>
         </div>
         {done ? (
-          <span className="btn done">✓ تم</span>
+          <span className={`btn done${t.on_time === false ? " late" : ""}`}>
+            {t.on_time === false ? "تم متأخراً" : "✓ تم"}
+          </span>
         ) : (
           <>
             {missed ? <span className="pill p-red">لم يُنجز</span> : null}

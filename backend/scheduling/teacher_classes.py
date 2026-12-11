@@ -206,6 +206,7 @@ def _serialize(
         "is_rated": bool(getattr(session, "rated_at", None)),
         "is_extra": session.is_extra,
         "can_join": action == "join",
+        "can_end": action == "join",
         "pills": pills,
         "meta": " · ".join(b for b in meta_bits if b),
         "attendance": {

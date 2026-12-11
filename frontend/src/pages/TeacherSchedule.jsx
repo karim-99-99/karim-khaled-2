@@ -17,7 +17,9 @@ function pillClass(tone) {
 function ClassRow({
   row,
   joiningId,
+  endingId,
   onJoin,
+  onEnd,
   detailsId,
   onToggleDetails,
   attendance,
@@ -44,14 +46,26 @@ function ClassRow({
     }
     if (row.action === "join") {
       return (
-        <button
-          type="button"
-          className="btn"
-          disabled={joiningId === row.id}
-          onClick={() => onJoin(row.id)}
-        >
-          {joiningId === row.id ? "…" : "دخول الحصة"}
-        </button>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn"
+            disabled={joiningId === row.id || endingId === row.id}
+            onClick={() => onJoin(row.id)}
+          >
+            {joiningId === row.id ? "…" : "دخول الحصة"}
+          </button>
+          {row.can_end !== false && (
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={endingId === row.id || joiningId === row.id}
+              onClick={() => onEnd(row.id)}
+            >
+              {endingId === row.id ? "…" : "إنهاء الحصة"}
+            </button>
+          )}
+        </div>
       );
     }
     return (
@@ -159,6 +173,7 @@ export default function TeacherSchedule() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [joiningId, setJoiningId] = useState(null);
+  const [endingId, setEndingId] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
   const [attendance, setAttendance] = useState(null);
   const [attendanceBusy, setAttendanceBusy] = useState(false);
@@ -203,6 +218,21 @@ export default function TeacherSchedule() {
       setError(e.response?.data?.detail || "تعذّر دخول الحصة");
     } finally {
       setJoiningId(null);
+    }
+  }
+
+  async function handleEnd(sessionId) {
+    if (!window.confirm("إنهاء هذه الحصة الآن؟ سيُغلق الدخول للطلاب.")) return;
+    setEndingId(sessionId);
+    setError("");
+    try {
+      // Required #12: mark session done — do not touch BBB create/join code.
+      await client.patch(`/sessions/${sessionId}/`, { status: "done" });
+      load();
+    } catch (e) {
+      setError(e.response?.data?.detail || "تعذّر إنهاء الحصة");
+    } finally {
+      setEndingId(null);
     }
   }
 
@@ -271,7 +301,9 @@ export default function TeacherSchedule() {
   const rowProps = useMemo(
     () => ({
       joiningId,
+      endingId,
       onJoin: handleJoin,
+      onEnd: handleEnd,
       detailsId,
       onToggleDetails: toggleDetails,
       attendance: detailsId ? attendance : null,
@@ -280,7 +312,7 @@ export default function TeacherSchedule() {
       onSaveAttendance: saveAttendance,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [joiningId, detailsId, attendance, attendanceBusy],
+    [joiningId, endingId, detailsId, attendance, attendanceBusy],
   );
 
   if (loading && !data) {

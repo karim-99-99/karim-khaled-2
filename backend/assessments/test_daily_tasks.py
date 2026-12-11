@@ -173,6 +173,7 @@ class DailyTasksPageAPITests(TestCase):
         self.assertGreaterEqual(row["total"], 1)
 
     def test_easy_gold_only_finishes_collection_task(self):
+        """Required #1: easy+medium gold count; hard/silver ignored."""
         from assessments.models import CollectionQuestion
 
         def make(text, difficulty, tier):
@@ -190,7 +191,7 @@ class DailyTasksPageAPITests(TestCase):
 
         gold = [
             make("سهل ذهبي 1", "easy", "gold"),
-            make("سهل ذهبي 2", "easy", "gold"),
+            make("متوسط ذهبي", "medium", "gold"),
         ]
         make("صعب ذهبي", "hard", "gold")
         make("سهل فضي", "easy", "silver")
@@ -199,6 +200,8 @@ class DailyTasksPageAPITests(TestCase):
         page = self.client.get("/api/daily-tasks/")
         col = next(t for t in page.data["today_tasks"] if t["type"] == "collection")
         self.assertEqual(col["question_count"], 2)
+        self.assertIn("levels=easy,medium", col.get("href") or "")
+        self.assertIn("tiers=gold", col.get("href") or "")
         self.assertFalse(col["is_done"])
 
         self.client.post(
@@ -285,6 +288,99 @@ class DailyTasksPageAPITests(TestCase):
             f"/api/collection-completion/?subject={self.subject.id}"
         )
         self.assertIn(self.lesson.id, done.data["lessons"])
+
+    def test_open_until_next_class_start_not_late_yet(self):
+        """Past calendar day stays available until the next class starts."""
+        from assessments.daily_tasks import _day_status, build_daily_tasks_page
+        from scheduling.teacher_home import _student_late_days
+
+        riyadh = ZoneInfo("Asia/Riyadh")
+        # Monday class ended; next class Tuesday 18:00; "now" = Tuesday 10:00
+        monday = datetime(2026, 3, 9, 18, 0, tzinfo=riyadh)
+        tuesday_morning = datetime(2026, 3, 10, 10, 0, tzinfo=riyadh)
+        tuesday_class = datetime(2026, 3, 10, 18, 0, tzinfo=riyadh)
+
+        self.session.start_time = monday
+        self.session.duration_minutes = 60
+        self.session.save(update_fields=["start_time", "duration_minutes"])
+        Session.objects.create(
+            subject=self.subject,
+            group=self.group,
+            teacher=self.teacher,
+            title="حصة الثلاثاء",
+            session_type=Session.SessionType.FOUNDATION,
+            start_time=tuesday_class,
+            duration_minutes=60,
+            lesson=self.lesson,
+        )
+
+        page = build_daily_tasks_page(self.student, now=tuesday_morning)
+        self.assertEqual(page["today"], "2026-03-10")
+        self.assertGreaterEqual(page["today_total"], 1)
+        self.assertNotIn("لا مهام اليوم", page["message"])
+
+        mon_row = next(p for p in page["past"] if p["date"] == "2026-03-09")
+        self.assertEqual(mon_row["status"], "today")
+        self.assertEqual(_student_late_days(self.student, tuesday_morning), 0)
+
+        # After next class starts → Monday becomes late if still incomplete
+        after_start = tuesday_class + timedelta(minutes=1)
+        page2 = build_daily_tasks_page(self.student, now=after_start)
+        mon_row2 = next(p for p in page2["past"] if p["date"] == "2026-03-09")
+        self.assertEqual(mon_row2["status"], "late")
+        self.assertGreaterEqual(_student_late_days(self.student, after_start), 1)
+
+        st, _d, _t = _day_status(
+            {"tasks": mon_row["tasks"]}, is_today=False, now=tuesday_morning
+        )
+        self.assertEqual(st, "today")
+
+    def test_home_clears_prior_day_after_empty_class_ends(self):
+        """Critical #17: after an ended class with no tasks, home must not keep yesterday."""
+        from assessments.daily_tasks import current_daily_tasks_for_student
+        from core.time_rules import snapshot_for_student
+
+        riyadh = ZoneInfo("Asia/Riyadh")
+        monday = datetime(2026, 3, 9, 18, 0, tzinfo=riyadh)
+        tuesday_class = datetime(2026, 3, 10, 18, 0, tzinfo=riyadh)
+        after_tuesday_end = tuesday_class + timedelta(minutes=61)
+
+        self.session.start_time = monday
+        self.session.duration_minutes = 60
+        self.session.save(update_fields=["start_time", "duration_minutes"])
+
+        empty_lesson = Lesson.objects.create(
+            subject=self.subject,
+            title="مقدمة بلا مهام",
+            order_number=2,
+            created_by=self.admin,
+        )
+        Session.objects.create(
+            subject=self.subject,
+            group=self.group,
+            teacher=self.teacher,
+            title="حصة بلا مهام",
+            session_type=Session.SessionType.FOUNDATION,
+            start_time=tuesday_class,
+            duration_minutes=60,
+            lesson=empty_lesson,
+        )
+
+        # Before Tuesday class ends → Monday tasks still current
+        before = current_daily_tasks_for_student(
+            self.student, now=tuesday_class - timedelta(hours=1)
+        )
+        self.assertGreaterEqual(len(before["tasks"]), 1)
+        self.assertFalse(before["today_class_ended"])
+
+        # After empty Tuesday class ends → empty «مهام اليوم»
+        after = current_daily_tasks_for_student(self.student, now=after_tuesday_end)
+        self.assertEqual(after["tasks"], [])
+        self.assertTrue(after["today_class_ended"])
+
+        snap = snapshot_for_student(self.student, now=after_tuesday_end)
+        self.assertEqual(snap["current_daily_tasks"], [])
+        self.assertTrue(snap["today_class_ended"])
 
     def test_streak_breaks_on_late_day(self):
         from assessments.daily_tasks import _day_status, _streak

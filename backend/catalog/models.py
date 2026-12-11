@@ -83,3 +83,33 @@ class LessonSection(models.Model):
 
     def __str__(self):
         return f"{self.lesson.title} › {self.title}"
+
+
+class LessonManualUnlock(models.Model):
+    """Admin override: unlock a foundation lesson for one student early (required #11)."""
+
+    student = models.ForeignKey(
+        "accounts.User",
+        related_name="manual_lesson_unlocks",
+        on_delete=models.CASCADE,
+    )
+    lesson = models.ForeignKey(
+        Lesson, related_name="manual_unlocks", on_delete=models.CASCADE
+    )
+    unlocked_by = models.ForeignKey(
+        "accounts.User",
+        related_name="lesson_unlocks_granted",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    note = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("student", "lesson")]
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"unlock {self.lesson_id} → student {self.student_id}"
+

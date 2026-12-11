@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import client from "../api/client";
-import BackToCourses from "../components/BackToCourses";
 import MathText from "../components/MathText";
 import QuestionMeta from "../components/QuestionMeta";
 import VideoPlayer from "../components/VideoPlayer";
@@ -50,7 +49,6 @@ function DonutChart({ correct = 0, wrong = 0, unanswered = 0, size = 168 }) {
         <strong style={{ fontSize: 22 }}>
           {Math.round((correct / total) * 100)}%
         </strong>
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>نجاح</span>
       </div>
       {/* keep unused vars referenced for lint-ish clarity */}
       <span style={{ display: "none" }}>{uPct}</span>
@@ -87,8 +85,7 @@ export default function ResultReview() {
   const wrong = exam.wrong_count ?? 0;
 
   return (
-    <div className="exam-shell">
-      <BackToCourses subjectId={exam.subject} />
+    <div className="exam-shell" style={{ width: "100%", maxWidth: 1200, margin: "0 auto" }}>
       <div
         style={{
           display: "flex",
@@ -101,12 +98,14 @@ export default function ResultReview() {
       >
         <div>
           <div className="breadcrumb">
-            نتائج &gt; <span>{exam.title}</span>
+            <Link to="/results" style={{ color: "inherit" }}>نتائج</Link>
+            {" › "}
+            <span>{exam.title}</span>
           </div>
           <h1 style={{ fontSize: 24, marginTop: 8 }}>نتيجة الاختبار</h1>
         </div>
         <Link to="/results" className="btn btn-ghost">
-          رجوع للقائمة
+          رجوع للنتائج
         </Link>
       </div>
 

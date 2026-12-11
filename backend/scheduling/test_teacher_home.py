@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from catalog.models import Subject
+from billing.models import Subscription
 from groups.models import GroupStudent, GroupTeacher, StudyGroup
 from scheduling.models import Session
 from scheduling.teacher_home import build_teacher_home
@@ -49,6 +50,13 @@ class TeacherHomeTests(TestCase):
             role=User.Role.STUDENT,
         )
         GroupStudent.objects.create(group=self.g_a, student=self.stu)
+        # Medium #28: students page only lists active subscribers.
+        Subscription.objects.create(
+            student=self.stu,
+            plan=Subscription.Plan.GOLD,
+            start_date=timezone.now().date() - timedelta(days=1),
+            end_date=timezone.now().date() + timedelta(days=30),
+        )
         now = timezone.now()
         Session.objects.create(
             title="درس أ",
@@ -94,3 +102,23 @@ class TeacherHomeTests(TestCase):
         self.client.force_authenticate(user=self.other)
         res = self.client.post(f"/api/teacher/students/{self.stu.id}/remind/")
         self.assertEqual(res.status_code, 403)
+
+    def test_next_class_includes_teacher_assigned_without_group_link_match(self):
+        """Critical #16: assigned teacher sessions appear even if GroupTeacher subject differs."""
+        chem = Subject.objects.create(name="كيمياء", slug="chem-t16", theme_key="chem")
+        # Session assigned to this teacher on a subject they are not GroupTeacher-linked for.
+        soon = timezone.now() + timedelta(minutes=5)
+        Session.objects.create(
+            title="حصة قريبة بدون رابط مجموعة",
+            subject=chem,
+            group=self.g_a,
+            teacher=self.teacher,
+            start_time=soon,
+            duration_minutes=60,
+        )
+        payload = build_teacher_home(self.teacher, now=timezone.now())
+        self.assertIsNotNone(payload.get("next_class"))
+        self.assertEqual(
+            payload["next_class"]["title"], "حصة قريبة بدون رابط مجموعة"
+        )
+        self.assertIn("remaining_seconds", payload["next_class"])

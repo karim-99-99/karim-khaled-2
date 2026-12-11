@@ -89,6 +89,11 @@ class User(AbstractUser):
         blank=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Required #8: each login bumps this; JWTs carry the epoch and old ones fail.
+    auth_epoch = models.PositiveIntegerField(
+        default=0,
+        help_text="Bumped on each login to invalidate older JWTs (single session).",
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["full_name"]

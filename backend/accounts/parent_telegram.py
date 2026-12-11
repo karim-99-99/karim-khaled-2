@@ -150,7 +150,7 @@ def build_class_report_text(*, student, session, attendance, row, general_note: 
         f"تقرير حصة — {student.full_name}",
         f"المادة: {subject}",
         f"الحصة: {title}",
-        f"الحضور: حاضر · مدة {duration} د",
+        "الحضور: حاضر",
         f"التقييم: {_stars_line(stars)}",
     ]
     if tags:

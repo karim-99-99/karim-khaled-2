@@ -1,8 +1,13 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import (
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+)
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from .phone import normalize_phone, phones_match_query
+from .auth_session import bump_auth_epoch, stamp_token_epoch
+from .phone import normalize_phone, phones_match_query, to_e164
 
 User = get_user_model()
 
@@ -18,6 +23,7 @@ class UserSerializer(serializers.ModelSerializer):
     subscription_plan = serializers.SerializerMethodField()
     is_gold = serializers.SerializerMethodField()
     is_silver = serializers.SerializerMethodField()
+    billing = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -44,6 +50,7 @@ class UserSerializer(serializers.ModelSerializer):
             "subscription_plan",
             "is_gold",
             "is_silver",
+            "billing",
             "created_at",
         ]
         read_only_fields = [
@@ -60,6 +67,7 @@ class UserSerializer(serializers.ModelSerializer):
             "subscription_plan",
             "is_gold",
             "is_silver",
+            "billing",
             "created_at",
         ]
 
@@ -77,6 +85,13 @@ class UserSerializer(serializers.ModelSerializer):
         from core.plans import is_silver_student
 
         return is_silver_student(obj)
+
+    def get_billing(self, obj):
+        from billing.trial import billing_payload
+
+        if not getattr(obj, "is_student", False):
+            return None
+        return billing_payload(obj)
 
     def get_editable_subject_ids(self, obj):
         from core.access import teacher_can_edit_content, teacher_subject_ids
@@ -221,6 +236,12 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         password = validated_data.pop("password")
+        phone = validated_data.get("phone") or ""
+        guardian = validated_data.get("guardian_phone") or ""
+        if phone:
+            validated_data["phone"] = to_e164(phone) or phone
+        if guardian:
+            validated_data["guardian_phone"] = to_e164(guardian) or guardian
         user = User.objects.create_user(
             password=password, role=User.Role.STUDENT, **validated_data
         )
@@ -232,9 +253,11 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     @classmethod
     def get_token(cls, user):
+        bump_auth_epoch(user)
         token = super().get_token(user)
         token["role"] = user.role
         token["full_name"] = user.full_name
+        stamp_token_epoch(token, user)
         return token
 
     def validate(self, attrs):
@@ -246,5 +269,36 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
                 {"detail": "تم إيقاف حسابك، برجاء التواصل مع الإدارة."}
             )
         data = super().validate(attrs)
+        # Access token from refresh.access_token does not copy custom claims.
+        access = AccessToken(data["access"])
+        stamp_token_epoch(access, self.user)
+        access["role"] = self.user.role
+        access["full_name"] = self.user.full_name
+        data["access"] = str(access)
         data["user"] = UserSerializer(self.user).data
+        return data
+
+
+class EpochTokenRefreshSerializer(TokenRefreshSerializer):
+    """Keep auth_epoch on rotated refresh + new access (required #8)."""
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        old_refresh = RefreshToken(attrs["refresh"])
+        epoch = old_refresh.get("auth_epoch", 0)
+        access = AccessToken(data["access"])
+        access["auth_epoch"] = epoch
+        if "role" in old_refresh:
+            access["role"] = old_refresh["role"]
+        if "full_name" in old_refresh:
+            access["full_name"] = old_refresh["full_name"]
+        data["access"] = str(access)
+        if "refresh" in data:
+            new_refresh = RefreshToken(data["refresh"])
+            new_refresh["auth_epoch"] = epoch
+            if "role" in old_refresh:
+                new_refresh["role"] = old_refresh["role"]
+            if "full_name" in old_refresh:
+                new_refresh["full_name"] = old_refresh["full_name"]
+            data["refresh"] = str(new_refresh)
         return data

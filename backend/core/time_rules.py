@@ -104,6 +104,10 @@ def foundation_sessions_qs(group_ids, subject_id=None):
     return qs
 
 
+# Teachers may open the room this many minutes before start (brief B / QA #18).
+JOIN_OPEN_BEFORE = timedelta(minutes=10)
+
+
 def session_started(session, now=None) -> bool:
     now = now or timezone.now()
     return now >= session.start_time
@@ -120,6 +124,31 @@ def teacher_joined(session) -> bool:
     if getattr(session, "teacher_joined_zoom", False):
         return True
     return False
+
+
+def join_opens_at(session):
+    """Earliest moment a teacher/moderator may open the live room."""
+    return session.start_time - JOIN_OPEN_BEFORE
+
+
+def join_window_open(session, now=None) -> bool:
+    now = now or timezone.now()
+    if session_ended(session, now):
+        return False
+    return now >= join_opens_at(session)
+
+
+def student_can_join_live(session, now=None) -> bool:
+    """Students join only after the teacher has entered (brief 1.3 / QA #18)."""
+    now = now or timezone.now()
+    if session_ended(session, now):
+        return False
+    return teacher_joined(session)
+
+
+def teacher_can_join_live(session, now=None) -> bool:
+    """Teachers/admins: from 10 minutes before start until end."""
+    return join_window_open(session, now=now)
 
 
 def class_state(session, now=None) -> str:
@@ -240,6 +269,7 @@ def is_lesson_unlocked(user, lesson, now=None) -> bool:
     Silver: always True.
     Gold: True once the Nth foundation class for that subject has started
     (N = lesson.order_number), or lesson FK session has started.
+    Admin may grant a per-student LessonManualUnlock (required #11).
     """
     from core.plans import is_gold_student, is_silver_student
 
@@ -254,20 +284,55 @@ def is_lesson_unlocked(user, lesson, now=None) -> bool:
     if not is_gold_student(user):
         return False
 
+    # Required #11: admin manual unlock for this student+lesson.
+    try:
+        from catalog.models import LessonManualUnlock
+
+        if LessonManualUnlock.objects.filter(
+            student_id=user.id, lesson_id=lesson.id
+        ).exists():
+            return True
+    except Exception:
+        pass
+
     now = now or timezone.now()
     if not student_group_ids(user):
         return False
     sessions = _foundation_sessions(user, lesson.subject_id)
 
+    # Late installments: freeze NEW unlocks; keep what already started before freeze.
+    freeze_at = None
+    profile = getattr(user, "billing_profile", None)
+    if profile is None:
+        try:
+            from billing.models import StudentBillingProfile
+
+            profile = StudentBillingProfile.objects.filter(student_id=user.id).first()
+        except Exception:
+            profile = None
+    if (
+        profile
+        and profile.content_unlock_frozen
+        and profile.content_unlock_frozen_at
+    ):
+        freeze_at = profile.content_unlock_frozen_at
+
+    def _started_for_unlock(s):
+        if not session_started(s, now):
+            return False
+        if freeze_at is not None and s.start_time and s.start_time > freeze_at:
+            return False
+        return True
+
     # Prefer explicit lesson link when present.
     linked = next((s for s in sessions if s.lesson_id == lesson.id), None)
     if linked is not None:
-        return session_started(linked, now)
+        return _started_for_unlock(linked)
 
     order = getattr(lesson, "order_number", None) or 0
     if order <= 0:
         return True
-    started = sum(1 for s in sessions if session_started(s, now))
+    started = sum(1 for s in sessions if _started_for_unlock(s))
     return order <= started
 
 
@@ -511,37 +576,46 @@ def released_tasks_for_student(user, now=None, *, current_only=False):
         ended = list(latest_by_subject.values())
 
     out = []
-    for s, idx in ended:
-        for item in _tasks_payload_for_ended_session(
-            s, foundation_index=idx if idx is not None else 0, now=now
-        ):
-            item["is_current_daily"] = current_only or False
-            out.append(item)
-
-    if current_only:
-        for item in out:
-            item["is_current_daily"] = True
-
-    # Attach completion flags (Task 20) when possible
     try:
         from assessments.daily_tasks import (
             _answered_map,
             _question_id_map,
             _task_href,
             enrich_task_completion,
+            next_class_deadline,
         )
 
-        qmap = _question_id_map(out)
+        staged = []
+        all_raw = []
+        for s, idx in ended:
+            raw = _tasks_payload_for_ended_session(
+                s, foundation_index=idx if idx is not None else 0, now=now
+            )
+            deadline = next_class_deadline(s)
+            staged.append((raw, deadline))
+            all_raw.extend(raw)
+
+        qmap = _question_id_map(all_raw)
         needed = [qid for ids in qmap.values() for qid in ids]
         answered = _answered_map(user.id, needed)
-        for item in out:
-            enrich_task_completion(
-                item, answered, deadline=None, qids=qmap.get(item.get("id"), [])
-            )
-            item["href"] = _task_href(item)
+        for raw, deadline in staged:
+            deadline_iso = deadline.isoformat() if deadline is not None else None
+            for item in raw:
+                item["is_current_daily"] = bool(current_only)
+                enrich_task_completion(
+                    item, answered, deadline, qids=qmap.get(item.get("id"), [])
+                )
+                item["deadline"] = deadline_iso
+                item["href"] = _task_href(item)
+                out.append(item)
     except Exception:
-        for item in out:
-            item.setdefault("is_done", False)
+        for s, idx in ended:
+            for item in _tasks_payload_for_ended_session(
+                s, foundation_index=idx if idx is not None else 0, now=now
+            ):
+                item["is_current_daily"] = bool(current_only)
+                item.setdefault("is_done", False)
+                out.append(item)
     return out
 
 
@@ -585,20 +659,30 @@ def snapshot_for_student(user, now=None) -> dict:
     now = now or timezone.now()
     nxt = next_class_for_student(user, now)
     released = released_tasks_for_student(user, now=now)
-    latest_session = {}
-    for item in released:
-        subject_id = item.get("subject_id")
-        stamp = item.get("released_at") or ""
-        prev = latest_session.get(subject_id)
-        if prev is None or stamp >= prev[0]:
-            latest_session[subject_id] = (stamp, item.get("session_id"))
+    # Critical #17: home «مهام اليوم» must match daily-tasks page (not
+    # «latest ended session per subject», which kept yesterday after an empty class).
     current = []
-    for item in released:
-        pick = latest_session.get(item.get("subject_id"))
-        if pick and item.get("session_id") == pick[1]:
-            row = dict(item)
-            row["is_current_daily"] = True
-            current.append(row)
+    today_class_ended = False
+    try:
+        from assessments.daily_tasks import current_daily_tasks_for_student
+
+        open_day = current_daily_tasks_for_student(user, now=now)
+        current = open_day.get("tasks") or []
+        today_class_ended = bool(open_day.get("today_class_ended"))
+    except Exception:
+        latest_session = {}
+        for item in released:
+            subject_id = item.get("subject_id")
+            stamp = item.get("released_at") or ""
+            prev = latest_session.get(subject_id)
+            if prev is None or stamp >= prev[0]:
+                latest_session[subject_id] = (stamp, item.get("session_id"))
+        for item in released:
+            pick = latest_session.get(item.get("subject_id"))
+            if pick and item.get("session_id") == pick[1]:
+                row = dict(item)
+                row["is_current_daily"] = True
+                current.append(row)
     payload = {
         "now": now,
         "now_riyadh": to_riyadh(now).isoformat() if now else None,
@@ -607,6 +691,7 @@ def snapshot_for_student(user, now=None) -> dict:
         "lessons_taken": lessons_taken_for_student(user, now=now),
         "released_tasks": released,
         "current_daily_tasks": current,
+        "today_class_ended": today_class_ended,
     }
     if nxt:
         payload["next_class"] = {

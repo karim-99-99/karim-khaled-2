@@ -265,9 +265,15 @@ def upsert_telegram_user_from_claims(claims: dict) -> User:
 
 
 def issue_tokens(user: User) -> dict:
+    from accounts.auth_session import bump_auth_epoch, stamp_token_epoch
+
+    bump_auth_epoch(user)
     refresh = RefreshToken.for_user(user)
+    stamp_token_epoch(refresh, user)
+    access = refresh.access_token
+    stamp_token_epoch(access, user)
     return {
-        "access": str(refresh.access_token),
+        "access": str(access),
         "refresh": str(refresh),
         "user": UserSerializer(user).data,
     }

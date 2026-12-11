@@ -1690,10 +1690,10 @@ class StartTeacherTestView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Gold + assigned groups only
+        # Assigned groups only — empty assignment is not open-to-all
         group_ids = _student_group_ids(user)
         assigned = list(tt.groups.values_list("id", flat=True))
-        if assigned and not set(group_ids).intersection(assigned):
+        if not assigned or not set(group_ids).intersection(assigned):
             return Response(
                 {"detail": "هذا الاختبار ليس لمجموعتك"},
                 status=status.HTTP_403_FORBIDDEN,
@@ -1711,6 +1711,25 @@ class StartTeacherTestView(APIView):
         if existing and not expire_exam_if_needed(existing):
             existing.resolve_break_on_load()
             return Response(_exam_payload(existing), status=200)
+
+        # Critical #10: one finished attempt locks the named teacher test.
+        prior_done = (
+            Exam.objects.filter(
+                student=user,
+                teacher_test=tt,
+                status__in=[Exam.Status.FINISHED, Exam.Status.AUTO_SUBMITTED],
+            )
+            .order_by("-finished_at", "-id")
+            .first()
+        )
+        if prior_done:
+            return Response(
+                {
+                    "detail": "أنهيت هذا الاختبار مسبقاً — يمكنك مراجعته من الاختبارات السابقة",
+                    "my_exam_id": prior_done.id,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         items = list(tt.items.select_related("question").order_by("order"))
         questions = _collapse_repeat_questions([it.question for it in items])
@@ -1856,22 +1875,59 @@ class TeacherTestViewSet(viewsets.ViewSet):
         if user.is_admin_role:
             pass
         elif user.is_teacher:
-            qs = qs.filter(Q(created_by=user) | Q(is_published=True))
+            # Medium #32: only this teacher's subjects (not every published test).
+            qs = qs.filter(
+                Q(created_by=user) | Q(is_published=True),
+                subject_id__in=teacher_subject_ids(user),
+            )
         else:
-            # Students: published + their groups (or unassigned = all) + window flags
-            from django.db.models import Count
+            # Students: published tests assigned to their groups only (no "all groups" default)
             from django.utils import timezone as dj_tz
 
             qs = qs.filter(is_published=True)
             gids = _student_group_ids(user)
-            qs = qs.annotate(_gcount=Count("groups")).filter(
-                Q(_gcount=0) | Q(groups__id__in=gids)
-            ).distinct()
+            if not gids:
+                qs = qs.none()
+            else:
+                qs = qs.filter(groups__id__in=gids).distinct()
             now = dj_tz.now()
+            tt_list = list(qs.order_by("-created_at", "-id"))
+            done_by_tt = {}
+            if tt_list:
+                for attempt in (
+                    Exam.objects.filter(
+                        student=user,
+                        teacher_test_id__in=[tt.id for tt in tt_list],
+                        status__in=[
+                            Exam.Status.FINISHED,
+                            Exam.Status.AUTO_SUBMITTED,
+                        ],
+                    )
+                    .annotate(
+                        _correct=Count(
+                            "answers", filter=Q(answers__is_correct=True)
+                        )
+                    )
+                    .order_by("teacher_test_id", "-finished_at", "-id")
+                ):
+                    # First row per teacher_test wins (latest finished).
+                    done_by_tt.setdefault(attempt.teacher_test_id, attempt)
             rows = []
-            for tt in qs.order_by("-created_at", "-id"):
+            for tt in tt_list:
                 data = TeacherTestSerializer(tt).data
-                if tt.opens_at and now < tt.opens_at:
+                attempt = done_by_tt.get(tt.id)
+                if attempt:
+                    data["status"] = "solved"
+                    data["solved"] = True
+                    data["is_upcoming"] = False
+                    data["my_exam_id"] = attempt.id
+                    data["my_score"] = getattr(attempt, "_correct", None)
+                    if data["my_score"] is None:
+                        data["my_score"] = attempt.answers.filter(
+                            is_correct=True
+                        ).count()
+                    data["max_score"] = attempt.question_count or tt.items.count()
+                elif tt.opens_at and now < tt.opens_at:
                     data["status"] = "upcoming"
                     data["is_upcoming"] = True
                 elif tt.closes_at and now > tt.closes_at:
@@ -1884,19 +1940,43 @@ class TeacherTestViewSet(viewsets.ViewSet):
             return Response(rows)
         return Response(TeacherTestSerializer(qs.order_by("-created_at", "-id"), many=True).data)
 
-    def create(self, request):
+    def _get_owned_test(self, request, pk):
         from core.permissions import IsTeacherOrAdmin
 
         if not IsTeacherOrAdmin().has_permission(request, self):
-            return Response(status=status.HTTP_403_FORBIDDEN)
+            return None, Response(status=status.HTTP_403_FORBIDDEN)
+        tt = (
+            TeacherTest.objects.select_related("created_by", "subject")
+            .prefetch_related("lesson_links__lesson", "items", "groups")
+            .filter(id=pk)
+            .first()
+        )
+        if not tt:
+            return None, Response(status=status.HTTP_404_NOT_FOUND)
+        user = request.user
+        if not user.is_admin_role and tt.created_by_id != user.id:
+            return None, Response(status=status.HTTP_403_FORBIDDEN)
+        return tt, None
 
-        ser = TeacherTestWriteSerializer(data=request.data)
+    def retrieve(self, request, pk=None):
+        tt, err = self._get_owned_test(request, pk)
+        if err is not None:
+            return err
+        return Response(TeacherTestSerializer(tt).data)
+
+    def _persist_teacher_test(self, request, *, tt=None):
+        """Create or update a teacher test from the same write payload."""
+        ser = TeacherTestWriteSerializer(data=request.data, instance=tt)
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
         user = request.user
         subject_id = data["subject"]
-        # Secondary teachers may create tests for their subject (B4 / B5)
         assert_teacher_can_teach_subject(user, subject_id)
+        if tt is not None and tt.subject_id != subject_id and not user.is_admin_role:
+            return Response(
+                {"subject": ["لا يمكن تغيير مادة اختبار موجود"]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         lesson_ids = list(dict.fromkeys(data["lesson_ids"]))
         question_ids = list(dict.fromkeys(data["question_ids"]))
@@ -1923,7 +2003,6 @@ class TeacherTestViewSet(viewsets.ViewSet):
                 {"detail": "بعض الأسئلة غير موجودة في بنك التجميعات لهذه المادة"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # Prefer questions that belong to selected lessons
         for qid in question_ids:
             q = by_id[qid]
             if q.lesson_id not in lessons_ok:
@@ -1932,25 +2011,48 @@ class TeacherTestViewSet(viewsets.ViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        tt = TeacherTest.objects.create(
-            name=data["name"].strip(),
-            subject_id=subject_id,
-            created_by=user,
-            review_mode=data.get("review_mode") or Exam.ReviewMode.FINAL,
-            is_published=data.get("is_published", True),
-            opens_at=data.get("opens_at"),
-            closes_at=data.get("closes_at"),
-            duration_mode=data.get("duration_mode") or TeacherTest.DurationMode.WHOLE,
-            duration_value=data.get("duration_value") or 60,
-        )
         group_ids = list(dict.fromkeys(data.get("group_ids") or []))
-        if group_ids:
-            allowed_g, _ = _teacher_scope(user)
-            ok_groups = [g for g in group_ids if g in allowed_g or user.is_admin_role]
-            if ok_groups:
-                tt.groups.set(ok_groups)
+        allowed_g, _ = _teacher_scope(user)
+        ok_groups = [g for g in group_ids if g in allowed_g or user.is_admin_role]
+        if data.get("is_published", True) and not ok_groups:
+            return Response(
+                {"group_ids": ["اختر مجموعة واحدة على الأقل قبل النشر"]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if group_ids and not ok_groups:
+            return Response(
+                {"group_ids": ["المجموعات المحددة غير مسموحة لحسابك"]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        fields = {
+            "name": data["name"].strip(),
+            "review_mode": data.get("review_mode") or Exam.ReviewMode.FINAL,
+            "is_published": data.get("is_published", True),
+            "opens_at": data.get("opens_at"),
+            "closes_at": data.get("closes_at"),
+            "duration_mode": data.get("duration_mode")
+            or TeacherTest.DurationMode.WHOLE,
+            "duration_value": data.get("duration_value") or 60,
+        }
+        if tt is None:
+            tt = TeacherTest.objects.create(
+                subject_id=subject_id,
+                created_by=user,
+                **fields,
+            )
+            created = True
+        else:
+            for key, value in fields.items():
+                setattr(tt, key, value)
+            tt.save(update_fields=list(fields.keys()))
+            created = False
+
+        tt.groups.set(ok_groups)
+        tt.lesson_links.all().delete()
         for lid in lesson_ids:
             TeacherTestLesson.objects.create(teacher_test=tt, lesson_id=lid)
+        tt.items.all().delete()
         for i, qid in enumerate(question_ids):
             TeacherTestQuestion.objects.create(
                 teacher_test=tt, question_id=qid, order=i
@@ -1959,19 +2061,29 @@ class TeacherTestViewSet(viewsets.ViewSet):
         tt = TeacherTest.objects.prefetch_related(
             "lesson_links__lesson", "items", "groups", "created_by"
         ).get(id=tt.id)
-        return Response(TeacherTestSerializer(tt).data, status=201)
+        return Response(
+            TeacherTestSerializer(tt).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
-    def destroy(self, request, pk=None):
+    def create(self, request):
         from core.permissions import IsTeacherOrAdmin
 
         if not IsTeacherOrAdmin().has_permission(request, self):
             return Response(status=status.HTTP_403_FORBIDDEN)
-        tt = TeacherTest.objects.filter(id=pk).first()
-        if not tt:
-            return Response(status=status.HTTP_404_NOT_FOUND)
-        user = request.user
-        if not user.is_admin_role and tt.created_by_id != user.id:
-            return Response(status=status.HTTP_403_FORBIDDEN)
+        return self._persist_teacher_test(request, tt=None)
+
+    def update(self, request, pk=None):
+        """Medium #22: allow editing published (and draft) teacher tests."""
+        tt, err = self._get_owned_test(request, pk)
+        if err is not None:
+            return err
+        return self._persist_teacher_test(request, tt=tt)
+
+    def destroy(self, request, pk=None):
+        tt, err = self._get_owned_test(request, pk)
+        if err is not None:
+            return err
         tt.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

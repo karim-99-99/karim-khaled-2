@@ -266,6 +266,7 @@ def time_rules_snapshot(request):
             "lessons_taken": snap.get("lessons_taken"),
             "released_tasks": snap.get("released_tasks"),
             "current_daily_tasks": snap.get("current_daily_tasks"),
+            "today_class_ended": snap.get("today_class_ended", False),
         }
     )
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import client from "../api/client";
+import client, { ensureAccessToken } from "../api/client";
 
 const AuthContext = createContext(null);
 
@@ -8,37 +8,55 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem("access") || localStorage.getItem("refresh");
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-    const cached = localStorage.getItem("user");
-    if (cached) {
-      try {
-        setUser(JSON.parse(cached));
-        // Paint with the saved account immediately. /auth/me refreshes it in the background
-        // instead of holding every page on a cold Render/Neon round trip.
-        setLoading(false);
-      } catch {
-        localStorage.removeItem("user");
+    let cancelled = false;
+
+    async function bootstrap() {
+      const refresh = localStorage.getItem("refresh");
+      if (!refresh) {
+        if (!cancelled) setLoading(false);
+        return;
       }
-    }
-    client
-      .get("/auth/me/")
-      .then((res) => {
+
+      const cached = localStorage.getItem("user");
+      if (cached) {
+        try {
+          setUser(JSON.parse(cached));
+          // Paint saved account immediately; refresh profile in the background.
+          if (!cancelled) setLoading(false);
+        } catch {
+          localStorage.removeItem("user");
+        }
+      }
+
+      try {
+        // Renew access before /auth/me so overnight expiry does not look like logout.
+        await ensureAccessToken();
+        const res = await client.get("/auth/me/");
+        if (cancelled) return;
         setUser(res.data);
         localStorage.setItem("user", JSON.stringify(res.data));
-      })
-      .catch((err) => {
-        if (err?.response?.status === 401) {
+      } catch (err) {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        // Confirmed logged-out only when tokens were cleared (auth reject).
+        // Keep cached user on network / cold-start failures.
+        if (
+          (status === 401 || status === 403) &&
+          !localStorage.getItem("refresh")
+        ) {
           localStorage.removeItem("access");
-          localStorage.removeItem("refresh");
           localStorage.removeItem("user");
           setUser(null);
         }
-      })
-      .finally(() => setLoading(false));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    bootstrap();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function acceptTokens(data) {
@@ -69,12 +87,21 @@ export function AuthProvider({ children }) {
     localStorage.removeItem("access");
     localStorage.removeItem("refresh");
     localStorage.removeItem("user");
+    try {
+      sessionStorage.removeItem("zad_sessions_cache_v1");
+      Object.keys(sessionStorage)
+        .filter((k) => k.startsWith("zad_sessions_cache_v1_"))
+        .forEach((k) => sessionStorage.removeItem(k));
+    } catch {
+      /* ignore */
+    }
     setUser(null);
   }
 
   async function refreshUser() {
     const res = await client.get("/auth/me/");
     setUser(res.data);
+    localStorage.setItem("user", JSON.stringify(res.data));
     return res.data;
   }
 

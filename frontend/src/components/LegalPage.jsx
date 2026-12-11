@@ -69,6 +69,12 @@ export function ContactBlock() {
         </a>
       </li>
       <li>
+        <strong>تيليجرام خدمة العملاء:</strong>{" "}
+        <a href={BUSINESS.social.telegram} target="_blank" rel="noreferrer" dir="ltr">
+          {BUSINESS.supportTelegram}
+        </a>
+      </li>
+      <li>
         <strong>العنوان:</strong> {BUSINESS.address}
       </li>
       <li>

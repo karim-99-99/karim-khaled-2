@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "../auth/AuthContext";
 import client from "../api/client";
 import { resolveSubjectKey } from "../theme/subjects";
 import { joinLiveSession } from "../utils/joinLiveSession";
@@ -6,6 +7,7 @@ import {
   effectiveSessionStatus,
   formatSessionWhen,
   sessionDisplayTitle,
+  sessionJoinUi,
 } from "../utils/sessionDate";
 
 const DAY_NAMES = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
@@ -39,16 +41,22 @@ function addDays(utc, n) {
 }
 
 export default function Schedule() {
+  const { user } = useAuth();
   const [sessions, setSessions] = useState([]);
   const [week, setWeek] = useState(() => saturdayOfKey(riyadhKey(new Date())));
   const [loading, setLoading] = useState(true);
   const [joinMsg, setJoinMsg] = useState("");
   const [joiningId, setJoiningId] = useState(null);
+  const [tick, setTick] = useState(0);
+  const cacheKey = `zad_sessions_cache_v1_${user?.id || "anon"}`;
+  const joinRole = user?.is_teacher || user?.role === "teacher" ? "teacher" : "student";
 
   const load = useCallback(() => {
     let hadCache = false;
     try {
-      const raw = sessionStorage.getItem("zad_sessions_cache_v1");
+      // Drop legacy unscoped cache that could leak another account's timetable.
+      sessionStorage.removeItem("zad_sessions_cache_v1");
+      const raw = sessionStorage.getItem(cacheKey);
       if (raw) {
         const list = JSON.parse(raw);
         if (Array.isArray(list)) {
@@ -67,7 +75,7 @@ export default function Schedule() {
         const list = res.data.results || res.data || [];
         setSessions(list);
         try {
-          sessionStorage.setItem("zad_sessions_cache_v1", JSON.stringify(list));
+          sessionStorage.setItem(cacheKey, JSON.stringify(list));
         } catch {
           /* ignore */
         }
@@ -76,10 +84,19 @@ export default function Schedule() {
         if (!hadCache) setSessions([]);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [cacheKey]);
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  // Refresh join gates (teacher entered / 10-minute window) without a full reload.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setTick((n) => n + 1);
+      load();
+    }, 30000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const days = useMemo(() => {
@@ -131,15 +148,27 @@ export default function Schedule() {
             <h2 style={{ fontSize: 18, margin: "0 0 8px" }}>
               {day.label}
               <span style={{ color: "var(--text-muted)", fontWeight: 500, marginInlineStart: 8 }}>
-                {day.sessions.length ? `${day.sessions.length} حصص` : "لا حصص"}
+                {day.sessions.length === 0
+                  ? "إجازة"
+                  : day.sessions.length === 1
+                    ? "حصة واحدة"
+                    : day.sessions.length === 2
+                      ? "حصتان"
+                      : day.sessions.length >= 3 && day.sessions.length <= 10
+                        ? `${day.sessions.length} حصص`
+                        : `${day.sessions.length} حصة`}
               </span>
             </h2>
             {day.sessions.map((s) => {
+              void tick;
               const when = formatSessionWhen(s.start_time);
               const subjectKey = resolveSubjectKey(s);
               const status = effectiveSessionStatus(s);
               const lessonTitle = sessionDisplayTitle(s);
               const ended = status === "done";
+              const joinUi = sessionJoinUi(s, { role: joinRole });
+              const hasLive =
+                !ended && (s.join_mode === "bbb" || s.join_mode === "zoom" || s.zoom_link);
               return (
                 <div
                   key={s.id}
@@ -203,7 +232,7 @@ export default function Schedule() {
                       </div>
                     )}
                   </div>
-                  {!ended && (s.join_mode === "bbb" || s.join_mode === "zoom" || s.zoom_link) ? (
+                  {hasLive && joinUi.canJoin ? (
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -212,11 +241,8 @@ export default function Schedule() {
                         setJoinMsg("");
                         setJoiningId(s.id);
                         try {
-                          if (s.join_mode === "zoom" && s.zoom_link) {
-                            window.open(s.zoom_link, "_blank", "noopener,noreferrer");
-                          } else {
-                            await joinLiveSession(s.id);
-                          }
+                          // Always go through /join/ so time + teacher gates apply (no Zoom bypass).
+                          await joinLiveSession(s.id);
                         } catch (e) {
                           setJoinMsg(e.response?.data?.detail || "تعذّر فتح الحصة");
                         } finally {
@@ -225,6 +251,15 @@ export default function Schedule() {
                       }}
                     >
                       {joiningId === s.id ? "…" : "ادخل الحصة"}
+                    </button>
+                  ) : hasLive ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled
+                      title={joinUi.hint || undefined}
+                    >
+                      {joinUi.hint || "ادخل الحصة"}
                     </button>
                   ) : !ended ? (
                     <button type="button" className="btn btn-secondary btn-sm" disabled>

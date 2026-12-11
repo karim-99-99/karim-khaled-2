@@ -1,12 +1,12 @@
 from django.db import transaction
 from django.db.models import Count, Prefetch
 from rest_framework import permissions, status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
 from core.access import assert_teacher_can_edit_content as assert_teacher_can_manage_subject
 from core.permissions import IsAdminOrReadOnly
-from .models import Lesson, LessonSection, Subject
+from .models import Lesson, LessonManualUnlock, LessonSection, Subject
 from .serializers import (
     LessonListSerializer,
     LessonSectionSerializer,
@@ -275,3 +275,88 @@ class LessonSectionViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         assert_teacher_can_manage_subject(self.request.user, instance.lesson.subject_id)
         instance.delete()
+
+
+@api_view(["GET", "POST", "DELETE"])
+@permission_classes([permissions.IsAuthenticated])
+def admin_lesson_unlocks(request):
+    """Required #11: admin manually unlocks a lesson for one student."""
+    if not request.user.is_admin_role:
+        return Response({"detail": "المدير فقط"}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == "GET":
+        student_id = request.query_params.get("student_id")
+        qs = LessonManualUnlock.objects.select_related(
+            "lesson", "lesson__subject", "student", "unlocked_by"
+        )
+        if student_id:
+            qs = qs.filter(student_id=student_id)
+        rows = [
+            {
+                "id": u.id,
+                "student_id": u.student_id,
+                "student_name": u.student.full_name,
+                "lesson_id": u.lesson_id,
+                "lesson_title": u.lesson.title,
+                "subject_id": u.lesson.subject_id,
+                "subject_name": u.lesson.subject.name if u.lesson.subject_id else "",
+                "note": u.note,
+                "unlocked_by": u.unlocked_by.full_name if u.unlocked_by_id else "",
+                "created_at": u.created_at.isoformat(),
+            }
+            for u in qs.order_by("-created_at")[:200]
+        ]
+        return Response({"results": rows})
+
+    if request.method == "DELETE":
+        unlock_id = request.data.get("id") or request.query_params.get("id")
+        student_id = request.data.get("student_id") or request.query_params.get(
+            "student_id"
+        )
+        lesson_id = request.data.get("lesson_id") or request.query_params.get(
+            "lesson_id"
+        )
+        qs = LessonManualUnlock.objects.all()
+        if unlock_id:
+            qs = qs.filter(id=unlock_id)
+        elif student_id and lesson_id:
+            qs = qs.filter(student_id=student_id, lesson_id=lesson_id)
+        else:
+            return Response(
+                {"detail": "حدد id أو student_id+lesson_id"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        deleted, _ = qs.delete()
+        return Response({"deleted": deleted})
+
+    student_id = request.data.get("student_id")
+    lesson_id = request.data.get("lesson_id")
+    note = (request.data.get("note") or "").strip()[:200]
+    if not student_id or not lesson_id:
+        return Response(
+            {"detail": "student_id و lesson_id مطلوبان"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    from accounts.models import User
+
+    student = User.objects.filter(id=student_id, role=User.Role.STUDENT).first()
+    lesson = Lesson.objects.filter(id=lesson_id, is_archived=False).first()
+    if not student or not lesson:
+        return Response(
+            {"detail": "طالب أو درس غير موجود"}, status=status.HTTP_404_NOT_FOUND
+        )
+    row, created = LessonManualUnlock.objects.update_or_create(
+        student=student,
+        lesson=lesson,
+        defaults={"unlocked_by": request.user, "note": note},
+    )
+    return Response(
+        {
+            "id": row.id,
+            "created": created,
+            "student_id": student.id,
+            "lesson_id": lesson.id,
+            "detail": "تم فتح الدرس للطالب",
+        },
+        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+    )

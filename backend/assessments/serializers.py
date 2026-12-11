@@ -423,3 +423,72 @@ class TeacherTestWriteSerializer(serializers.Serializer):
         choices=["whole", "per_question"], default="whole", required=False
     )
     duration_value = serializers.IntegerField(required=False, min_value=1, default=60)
+
+    def validate(self, attrs):
+        from django.utils import timezone
+
+        from core.time_rules import to_riyadh
+
+        opens_at = attrs.get("opens_at")
+        closes_at = attrs.get("closes_at")
+        is_published = attrs.get("is_published", True)
+        duration_mode = attrs.get("duration_mode") or "whole"
+        duration_value = attrs.get("duration_value") or 60
+        question_ids = attrs.get("question_ids") or []
+        group_ids = attrs.get("group_ids") or []
+
+        # Critical #8 / required change #7: publish requires explicit groups.
+        if is_published and not group_ids:
+            raise serializers.ValidationError(
+                {"group_ids": "اختر مجموعة واحدة على الأقل قبل النشر"}
+            )
+
+        if opens_at and closes_at and closes_at <= opens_at:
+            raise serializers.ValidationError(
+                {"closes_at": "موعد الإغلاق يجب أن يكون بعد موعد الفتح"}
+            )
+
+        now = timezone.now()
+        # Past open date is only blocked on create — editing a published test
+        # must allow keeping the original window (medium #22).
+        if opens_at and self.instance is None:
+            open_local = to_riyadh(opens_at)
+            today_local = to_riyadh(now)
+            if (
+                open_local is not None
+                and today_local is not None
+                and open_local.date() < today_local.date()
+            ):
+                raise serializers.ValidationError(
+                    {"opens_at": "لا يمكن اختيار تاريخ ماضٍ للاختبار"}
+                )
+
+        if is_published and closes_at and closes_at <= now:
+            raise serializers.ValidationError(
+                {"closes_at": "موعد الإغلاق مضى — اختر وقتاً في المستقبل"}
+            )
+
+        if opens_at and closes_at:
+            window_seconds = (closes_at - opens_at).total_seconds()
+            if duration_mode == "whole":
+                needed = float(duration_value) * 60.0
+                if needed > window_seconds:
+                    raise serializers.ValidationError(
+                        {
+                            "duration_value": (
+                                "مدة الاختبار أطول من نافذة الفتح والإغلاق"
+                            )
+                        }
+                    )
+            else:
+                needed = float(duration_value) * len(question_ids)
+                if needed > window_seconds:
+                    raise serializers.ValidationError(
+                        {
+                            "duration_value": (
+                                "مجموع وقت الأسئلة أطول من نافذة الفتح والإغلاق"
+                            )
+                        }
+                    )
+
+        return attrs

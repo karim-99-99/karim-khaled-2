@@ -345,7 +345,8 @@ export default function Layout() {
           location.pathname.startsWith("/courses") ||
           location.pathname.startsWith("/tests") ||
           location.pathname.startsWith("/exam") ||
-          location.pathname.startsWith("/lessons")
+          location.pathname.startsWith("/lessons") ||
+          location.pathname.startsWith("/results")
             ? "container container--bleed"
             : "container"
         }

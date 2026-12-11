@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
@@ -33,9 +33,16 @@ def plan_price(plan) -> Decimal:
 
 def plan_catalog():
     """Public price list: what the student pays, in which currency, for how long."""
+    from billing.stripe_catalog import (
+        gold_installment_amount,
+        public_gold_billing_info,
+    )
+
     currency = getattr(settings, "SUBSCRIPTION_CURRENCY", "SAR")
-    return [
-        {
+    gold_billing = public_gold_billing_info()
+    out = []
+    for plan, days in plan_days_map().items():
+        row = {
             "id": plan,
             "label": PLAN_LABELS[plan],
             "label_en": PLAN_LABELS_EN[plan],
@@ -45,18 +52,27 @@ def plan_catalog():
             "auto_renew": False,
             "live_classes": plan in Subscription.LIVE_PLANS,
         }
-        for plan, days in plan_days_map().items()
-    ]
+        if plan == "gold":
+            row["installment_amount"] = str(gold_installment_amount())
+            row["installment_count"] = 3
+            row["installment_2_due"] = gold_billing["installment_2_due"]
+            row["installment_3_due"] = gold_billing["installment_3_due"]
+            row["collection_mode"] = gold_billing["collection_mode"]
+        out.append(row)
+    return out
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def subscription_plans(request):
+    from billing.stripe_catalog import public_gold_billing_info
+
     return Response(
         {
             "currency": getattr(settings, "SUBSCRIPTION_CURRENCY", "SAR"),
             "auto_renew": False,
             "plans": plan_catalog(),
+            "gold_billing": public_gold_billing_info(),
         }
     )
 
@@ -86,28 +102,64 @@ def _activate(student, plan, method="card", reference="", amount=0):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def my_subscription(request):
+    from billing.trial import billing_payload
+
     today = timezone.now().date()
     sub = (
         request.user.subscriptions.filter(end_date__gte=today)
         .order_by("-end_date")
         .first()
     )
+    billing = billing_payload(request.user)
     if not sub:
-        return Response({"active": False, "subscription": None})
-    return Response({"active": True, "subscription": SubscriptionSerializer(sub).data})
+        return Response({"active": False, "subscription": None, "billing": billing})
+    return Response(
+        {
+            "active": True,
+            "subscription": SubscriptionSerializer(sub).data,
+            "billing": billing,
+        }
+    )
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def checkout(request):
     """
-    Provider-agnostic checkout. In dev (no gateway configured) this activates
-    immediately. Wire a real gateway + webhook here later.
+    Checkout:
+    - gold + pay_mode=full → Path B full-cash invoice/offer (990)
+    - otherwise legacy DEV auto-activate until live keys are used broadly
     """
+    from billing.manual_offers import create_full_cash_for_student
+    from billing.stripe_catalog import stripe_configured
+    from billing.trial import billing_payload
+
     plan = request.data.get("plan", "gold")
     method = request.data.get("method", "card")
+    pay_mode = (request.data.get("pay_mode") or request.data.get("mode") or "").strip()
     if plan not in PLAN_LABELS:
         return Response({"detail": "باقة غير صحيحة"}, status=status.HTTP_400_BAD_REQUEST)
+
+    if plan == "gold" and pay_mode in ("full", "full_cash", "once"):
+        offer = create_full_cash_for_student(student=request.user, actor=request.user)
+        payload = billing_payload(request.user)
+        note = (
+            "تم إنشاء فاتورة السداد الكامل."
+            if offer.hosted_invoice_url
+            else "تم تسجيل عرض السداد الكامل. أضف مفاتيح Stripe لفتح رابط الدفع."
+        )
+        return Response(
+            {
+                "status": "full_cash_offer",
+                "note": note,
+                "pay_url": offer.hosted_invoice_url or "",
+                "offer_id": offer.id,
+                "stripe_configured": stripe_configured(),
+                "billing": payload,
+            },
+            status=201,
+        )
+
     sub = _activate(
         request.user,
         plan,
@@ -120,6 +172,7 @@ def checkout(request):
             "status": "activated",
             "note": "تم التفعيل تلقائياً (وضع التطوير). اربط بوابة الدفع لاحقاً.",
             "subscription": SubscriptionSerializer(sub).data,
+            "billing": billing_payload(request.user),
         },
         status=201,
     )
@@ -181,6 +234,90 @@ def admin_grant_subscription(request, user_id):
     )
 
 
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def request_my_free_trial(request):
+    """
+    Student presses «تفعيل الأسبوع المجاني» on the subscription page.
+    Marks a pending trial request for admin/CS; does not unlock content yet.
+    """
+    from billing.trial import TRIAL_TELEGRAM_TEXT, billing_payload, request_free_trial
+
+    if not getattr(request.user, "is_student", False):
+        return Response({"detail": "الطلب متاح للطلبة فقط"}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        request_free_trial(student=request.user, actor=request.user)
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response(
+        {
+            "status": "trial_requested",
+            "message": "مبروك، تم تسجيل طلب الأسبوع المجاني.",
+            "next_step": "الرجاء إرسال رسالة إلى خدمة العملاء لتفعيل الاشتراك.",
+            "telegram_text": TRIAL_TELEGRAM_TEXT,
+            "billing": billing_payload(request.user),
+        },
+        status=201,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAdmin])
+def admin_activate_trial(request, user_id):
+    """
+    Start the free trial for a chosen window and billing path:
+    - start_date + end_date (Asia/Riyadh calendar days), or days=7|10 from today
+    - no admin notes → cohort semi-automatic (dues: end of trial, 1 Mar, 1 Apr)
+    - has admin notes → manual path (exception kind required)
+    """
+    from accounts.models import User
+    from billing.trial import activate_free_trial, billing_payload
+
+    student = User.objects.filter(id=user_id, role=User.Role.STUDENT).first()
+    if not student:
+        return Response({"detail": "الطالب غير موجود"}, status=status.HTTP_404_NOT_FOUND)
+
+    raw_days = request.data.get("days", None)
+    days = None
+    if raw_days is not None and str(raw_days).strip() != "":
+        try:
+            days = int(raw_days)
+        except (TypeError, ValueError):
+            days = 7
+
+    has_notes = bool(request.data.get("has_admin_notes"))
+    exception_kind = request.data.get("exception_kind") or ""
+    admin_notes = request.data.get("admin_notes") or ""
+    start_date = request.data.get("start_date") or request.data.get("trial_start")
+    end_date = request.data.get("end_date") or request.data.get("trial_end")
+
+    try:
+        profile, sub = activate_free_trial(
+            student=student,
+            actor=request.user,
+            days=days,
+            has_admin_notes=has_notes,
+            exception_kind=exception_kind,
+            admin_notes=admin_notes,
+            start_date=start_date,
+            end_date=end_date,
+        )
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response(
+        {
+            "status": "trial_activated",
+            "subscription": SubscriptionSerializer(sub).data,
+            "billing": billing_payload(student),
+            "profile_id": profile.id,
+        },
+        status=201,
+    )
+
+
 class AdminSubscriptionViewSet(viewsets.ModelViewSet):
     queryset = Subscription.objects.select_related("student").all()
     serializer_class = SubscriptionSerializer
@@ -199,3 +336,275 @@ class AdminPaymentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Payment.objects.select_related("student").all()
     serializer_class = PaymentSerializer
     permission_classes = [IsAdmin]
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def open_my_installment(request):
+    """
+    Student opens (or refreshes) a payable Stripe invoice link for an installment.
+    Body: { "number": 1|2|3 }  — default next unpaid due/open row.
+    """
+    from billing.invoices import open_installment_invoice
+    from billing.models import InstallmentInvoice, StudentBillingProfile
+    from billing.trial import billing_payload
+
+    profile = StudentBillingProfile.objects.filter(student=request.user).first()
+    if not profile:
+        return Response(
+            {"detail": "لا توجد خطة أقساط — فعّل التجربة من الإدارة أولاً"},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+    if profile.billing_mode != StudentBillingProfile.BillingMode.COHORT_AUTO:
+        return Response(
+            {
+                "detail": "حسابك على المسار المانوال — تواصل مع الإدارة لرابط الدفع",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    number = request.data.get("number")
+    row = None
+    if number is not None:
+        try:
+            number = int(number)
+        except (TypeError, ValueError):
+            return Response({"detail": "رقم قسط غير صالح"}, status=400)
+        row = profile.installments.filter(number=number).first()
+    if row is None:
+        row = (
+            profile.installments.exclude(status=InstallmentInvoice.Status.PAID)
+            .exclude(status=InstallmentInvoice.Status.VOID)
+            .order_by("number")
+            .first()
+        )
+    if row is None:
+        return Response({"detail": "لا توجد أقساط مستحقة"}, status=404)
+
+    try:
+        open_installment_invoice(row, force=True)
+    except Exception as exc:
+        return Response(
+            {
+                "detail": "تعذّر إنشاء فاتورة Stripe. تأكد من مفاتيح Test أو حاول لاحقاً.",
+                "error": str(exc),
+                "billing": billing_payload(request.user),
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    row.refresh_from_db()
+    payload = billing_payload(request.user)
+    if not row.hosted_invoice_url:
+        return Response(
+            {
+                "detail": "Stripe غير مُعد بعد — القسط مجدول محلياً. أضف المفاتيح ثم أعد المحاولة.",
+                "billing": payload,
+                "installment": {
+                    "number": row.number,
+                    "status": row.status,
+                    "due_date": row.due_date.isoformat(),
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
+    return Response(
+        {
+            "status": "ok",
+            "pay_url": row.hosted_invoice_url,
+            "billing": payload,
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAdmin])
+def admin_issue_due_installments(request):
+    from billing.invoices import issue_due_installments
+
+    force = bool(request.data.get("force_all_open"))
+    result = issue_due_installments(force_all_open=force)
+    return Response(result)
+
+
+@api_view(["POST"])
+@permission_classes([IsAdmin])
+def admin_set_custom_installments(request, user_id):
+    """Path C: custom 3 due dates (+ optional amounts) for a student."""
+    from accounts.models import User
+    from billing.manual_offers import set_custom_installment_schedule
+    from billing.trial import billing_payload
+
+    student = User.objects.filter(id=user_id, role=User.Role.STUDENT).first()
+    if not student:
+        return Response({"detail": "الطالب غير موجود"}, status=404)
+    try:
+        profile = set_custom_installment_schedule(
+            student=student,
+            actor=request.user,
+            due1=request.data.get("due1") or request.data.get("installment_1_due"),
+            due2=request.data.get("due2") or request.data.get("installment_2_due"),
+            due3=request.data.get("due3") or request.data.get("installment_3_due"),
+            amount1=request.data.get("amount1"),
+            amount2=request.data.get("amount2"),
+            amount3=request.data.get("amount3"),
+            admin_notes=request.data.get("admin_notes") or "",
+        )
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=400)
+    return Response(
+        {
+            "status": "custom_installments_set",
+            "profile_id": profile.id,
+            "billing": billing_payload(student),
+        },
+        status=201,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAdmin])
+def admin_create_billing_offer(request, user_id):
+    """Paths B/D/E/F/G: create a manual one-off offer and optionally open Stripe invoice."""
+    from accounts.models import User
+    from billing.manual_offers import create_manual_offer
+    from billing.trial import billing_payload
+
+    student = User.objects.filter(id=user_id, role=User.Role.STUDENT).first()
+    if not student:
+        return Response({"detail": "الطالب غير موجود"}, status=404)
+    try:
+        offer = create_manual_offer(
+            student=student,
+            actor=request.user,
+            kind=(request.data.get("kind") or "").strip(),
+            amount=request.data.get("amount"),
+            title=request.data.get("title") or "",
+            description=request.data.get("description") or "",
+            due_date=request.data.get("due_date"),
+            open_now=bool(request.data.get("open_now", True)),
+        )
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=400)
+    return Response(
+        {
+            "status": "offer_created",
+            "offer_id": offer.id,
+            "pay_url": offer.hosted_invoice_url or "",
+            "billing": billing_payload(student),
+        },
+        status=201,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAdmin])
+def admin_mark_offer_paid(request, user_id, offer_id):
+    from accounts.models import User
+    from billing.manual_offers import mark_manual_offer_paid
+    from billing.models import ManualBillingOffer
+    from billing.trial import billing_payload
+
+    student = User.objects.filter(id=user_id, role=User.Role.STUDENT).first()
+    if not student:
+        return Response({"detail": "الطالب غير موجود"}, status=404)
+    offer = ManualBillingOffer.objects.filter(id=offer_id, student=student).first()
+    if not offer:
+        return Response({"detail": "العرض غير موجود"}, status=404)
+    mark_manual_offer_paid(offer, actor=request.user, reference=request.data.get("reference") or "")
+    return Response({"status": "offer_paid", "billing": billing_payload(student)})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def open_my_offer(request):
+    """Student opens pay link for a manual offer."""
+    from billing.manual_offers import open_manual_offer_invoice
+    from billing.models import ManualBillingOffer
+    from billing.trial import billing_payload
+
+    offer_id = request.data.get("offer_id") or request.data.get("id")
+    try:
+        offer_id = int(offer_id)
+    except (TypeError, ValueError):
+        return Response({"detail": "معرف العرض غير صالح"}, status=400)
+    offer = ManualBillingOffer.objects.filter(id=offer_id, student=request.user).first()
+    if not offer:
+        return Response({"detail": "العرض غير موجود"}, status=404)
+    try:
+        open_manual_offer_invoice(offer)
+    except Exception as exc:
+        return Response(
+            {
+                "detail": "تعذّر فتح فاتورة Stripe",
+                "error": str(exc),
+                "billing": billing_payload(request.user),
+            },
+            status=503,
+        )
+    offer.refresh_from_db()
+    return Response(
+        {
+            "status": "ok",
+            "pay_url": offer.hosted_invoice_url or "",
+            "billing": billing_payload(request.user),
+        }
+    )
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def stripe_webhook(request):
+    """
+    Stripe webhook endpoint. Verifies signature when STRIPE_WEBHOOK_SECRET is set.
+    Handles invoice.paid for cohort installments.
+    """
+    from billing.invoices import handle_stripe_invoice_paid
+    from billing.stripe_catalog import get_stripe_client, stripe_configured
+
+    payload = request.body
+    sig = request.META.get("HTTP_STRIPE_SIGNATURE", "")
+    secret = (getattr(settings, "STRIPE_WEBHOOK_SECRET", "") or "").strip()
+
+    if not stripe_configured():
+        return Response({"detail": "stripe not configured"}, status=503)
+
+    stripe = get_stripe_client()
+    try:
+        if secret:
+            event = stripe.Webhook.construct_event(payload, sig, secret)
+        else:
+            # Local/dev without webhook secret: parse JSON (not for production).
+            import json
+
+            event = json.loads(payload.decode("utf-8"))
+    except Exception as exc:
+        return Response({"detail": f"invalid payload: {exc}"}, status=400)
+
+    etype = event.get("type") if isinstance(event, dict) else getattr(event, "type", "")
+    data_obj = (
+        event["data"]["object"]
+        if isinstance(event, dict)
+        else event.data.object
+    )
+    if hasattr(data_obj, "to_dict"):
+        data_obj = data_obj.to_dict()
+
+    handled_inst = None
+    handled_offer = None
+    if etype == "invoice.paid":
+        from billing.manual_offers import handle_stripe_offer_paid
+
+        handled_inst = handle_stripe_invoice_paid(data_obj)
+        if handled_inst is None:
+            handled_offer = handle_stripe_offer_paid(data_obj)
+
+    return Response(
+        {
+            "received": True,
+            "type": etype,
+            "installment_id": handled_inst.id if handled_inst else None,
+            "offer_id": handled_offer.id if handled_offer else None,
+        }
+    )

@@ -4,9 +4,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from accounts.models import User
-from core.access import assign_teacher_subject_role
 from core.permissions import IsAdmin, IsTeacherOrAdmin
-from .models import GroupStudent, GroupTeacher, StudyGroup, TeacherSubjectRole
+from .models import GroupStudent, GroupTeacher, StudyGroup
 from .prefetch import group_student_links_queryset, study_group_queryset
 from .serializers import (
     GroupStudentSerializer,
@@ -48,33 +47,142 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["delete"], url_path="students/(?P<student_id>[^/.]+)")
     def remove_student(self, request, pk=None, student_id=None):
         group = self.get_object()
-        GroupStudent.objects.filter(group=group, student_id=student_id).delete()
+        deleted, _ = GroupStudent.objects.filter(
+            group=group, student_id=student_id
+        ).delete()
+        if not deleted:
+            return Response(
+                {"detail": "الطالب غير موجود في هذه المجموعة"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="students/(?P<student_id>[^/.]+)/move",
+    )
+    def move_student(self, request, pk=None, student_id=None):
+        """Move a student from this group to another (one group per student)."""
+        group = self.get_object()
+        target_id = request.data.get("target_group_id") or request.data.get("group_id")
+        if not target_id:
+            return Response(
+                {"detail": "اختر المجموعة الهدف"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        target = get_object_or_404(StudyGroup, id=target_id)
+        if int(target.id) == int(group.id):
+            return Response(
+                {"detail": "الطالب موجود بالفعل في هذه المجموعة"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        link = GroupStudent.objects.filter(group=group, student_id=student_id).first()
+        if not link:
+            return Response(
+                {"detail": "الطالب غير موجود في هذه المجموعة"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        # Enforce single-group membership: drop any other links then attach to target.
+        GroupStudent.objects.filter(student_id=student_id).exclude(id=link.id).delete()
+        link.group = target
+        link.save(update_fields=["group"])
+        return Response(GroupStudentSerializer(link).data)
 
     @action(detail=True, methods=["get", "post"])
     def teachers(self, request, pk=None):
         group = self.get_object()
         if request.method == "POST":
+            from core.access import teacher_account_subject_ids
+
             teacher_id = request.data.get("teacher_id")
             subject_id = request.data.get("subject")
             teacher = get_object_or_404(User, id=teacher_id, role=User.Role.TEACHER)
-            link, created = GroupTeacher.objects.get_or_create(
+            account_subjects = teacher_account_subject_ids(teacher)
+            if subject_id in (None, "", "null"):
+                subject_id = teacher.taught_subject_id
+            try:
+                subject_id = int(subject_id) if subject_id is not None else None
+            except (TypeError, ValueError):
+                subject_id = None
+            if not subject_id:
+                return Response(
+                    {
+                        "detail": (
+                            "حدد مادة المدرس في حسابه أولاً، أو اختر مادة من مواده فقط."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if subject_id not in account_subjects:
+                subject_label = (
+                    teacher.taught_subject.name
+                    if teacher.taught_subject_id
+                    else "غير محددة"
+                )
+                return Response(
+                    {
+                        "detail": (
+                            "لا يمكن إضافة المدرس لمادة غير مادته. "
+                            f"مادة المدرس: {subject_label}."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            existing = (
+                GroupTeacher.objects.filter(group=group, subject_id=subject_id)
+                .select_related("teacher", "subject")
+                .first()
+            )
+            if existing and existing.teacher_id == teacher.id:
+                return Response(
+                    {"detail": "المدرس مضاف بالفعل لهذه المادة في المجموعة"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if existing and existing.teacher_id != teacher.id:
+                replace = request.data.get("replace_existing") in (
+                    True,
+                    "true",
+                    "1",
+                    1,
+                )
+                if not replace:
+                    name = existing.teacher.full_name or f"#{existing.teacher_id}"
+                    subj = existing.subject.name if existing.subject_id else "المادة"
+                    return Response(
+                        {
+                            "detail": (
+                                f"المادة «{subj}» لديها مدرس بالفعل في هذه المجموعة: {name}. "
+                                "أكّد الاستبدال إن أردت تعيين المدرس الجديد بدلًا منه."
+                            ),
+                            "code": "subject_teacher_exists",
+                            "existing_teacher_id": existing.teacher_id,
+                            "existing_teacher_name": name,
+                            "existing_link_id": existing.id,
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                existing.teacher = teacher
+                existing.save(update_fields=["teacher"])
+                return Response(GroupTeacherSerializer(existing).data, status=200)
+
+            link = GroupTeacher.objects.create(
                 group=group, teacher=teacher, subject_id=subject_id
             )
-            # Group assignment alone → secondary (never auto-promote via taught_subject).
-            if subject_id and not TeacherSubjectRole.objects.filter(
-                teacher=teacher, subject_id=subject_id
-            ).exists():
-                assign_teacher_subject_role(
-                    teacher, link.subject, TeacherSubjectRole.Role.SECONDARY
-                )
+            # Do not invent new TeacherSubjectRole subjects here — account subjects only.
             return Response(GroupTeacherSerializer(link).data, status=201)
         links = group.teacher_links.select_related("teacher", "subject")
         return Response(GroupTeacherSerializer(links, many=True).data)
 
     @action(detail=True, methods=["delete"], url_path="teachers/(?P<link_id>[^/.]+)")
     def remove_teacher(self, request, pk=None, link_id=None):
-        GroupTeacher.objects.filter(group_id=pk, id=link_id).delete()
+        deleted, _ = GroupTeacher.objects.filter(group_id=pk, id=link_id).delete()
+        if not deleted:
+            return Response(
+                {"detail": "المدرس غير موجود في هذه المجموعة"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -99,6 +207,6 @@ class TeacherGroupViewSet(viewsets.ReadOnlyModelViewSet):
         links = group_student_links_queryset(group)
         status_filter = request.query_params.get("status")
         data = GroupStudentSerializer(links, many=True).data
-        if status_filter in ("active", "expired"):
+        if status_filter in ("active", "expired", "none"):
             data = [d for d in data if d["subscription_status"] == status_filter]
         return Response(data)

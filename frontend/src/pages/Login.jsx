@@ -1,16 +1,21 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import TelegramLoginButton from "../components/TelegramLoginButton";
 import "../styles/auth-exact.css";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, user, loading } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Medium #38: already signed-in users go home.
+  if (!loading && user) {
+    return <Navigate to="/" replace />;
+  }
 
   async function submit(e) {
     e.preventDefault();

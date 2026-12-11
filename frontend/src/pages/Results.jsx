@@ -229,7 +229,7 @@ export default function Results() {
               <span>🎯</span>
             </div>
             {(data?.focus_lessons || []).length === 0 && (
-              <p className="empty">لا توجد دروس تحتاج تركيز في الفترة دي.</p>
+              <p className="empty">لا توجد دروس تحتاج تركيز في هذه الفترة.</p>
             )}
             {(data?.focus_lessons || []).map((row, i) => {
               const key = resolveSubjectKey(row);
@@ -285,7 +285,7 @@ export default function Results() {
           {tab === "collections" ? (
             <>
               {(data?.collections || []).length === 0 ? (
-                <p className="empty">لا توجد نتائج تجميعات في الفترة دي.</p>
+                <p className="empty">لا توجد نتائج تجميعات في هذه الفترة.</p>
               ) : (
                 <table className="tbl collect">
                   <thead>
@@ -332,7 +332,7 @@ export default function Results() {
           ) : (
             <>
               {shown.length === 0 && (
-                <p className="empty">لا توجد نتائج في الفترة دي.</p>
+                <p className="empty">لا توجد نتائج في هذه الفترة.</p>
               )}
               {shown.map((e) => (
                 <div key={e.id} className="res">

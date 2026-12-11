@@ -556,6 +556,16 @@ export default function CollectionLessonDetail() {
     (Number(levelCounts.easy) || 0) +
     (Number(levelCounts.medium) || 0) +
     (Number(levelCounts.hard) || 0);
+  // Medium #24: when opened from daily tasks (?levels=&tiers=), hero matches task count.
+  const fromTaskFilters =
+    searchParams.has("levels") || searchParams.has("tiers");
+  const heroCount =
+    fromTaskFilters && selectedLevels.length ? selectedCount : totalQs;
+  const heroLabel = collectionDone
+    ? "أتممت التجميعة"
+    : fromTaskFilters
+      ? "سؤال للمهمة"
+      : "سؤال في الدرس";
 
   return (
     <div className="practice-exact" style={practiceSkin}>
@@ -584,8 +594,8 @@ export default function CollectionLessonDetail() {
           <h1>{pageTitle}</h1>
         </div>
         <div className="qn">
-          <strong>{collectionDone ? "✓" : totalQs}</strong>
-          <span>{collectionDone ? "أتممت التجميعة" : "سؤال في الدرس"}</span>
+          <strong>{collectionDone ? "✓" : heroCount}</strong>
+          <span>{heroLabel}</span>
         </div>
       </div>
 
@@ -602,9 +612,14 @@ export default function CollectionLessonDetail() {
         </div>
       )}
 
-      {focusedSubObj && (
+      {focusedSubObj && canEdit && (
         <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
           درس فرعي من «{lesson.title}» — أضف الأسئلة هنا مباشرة.
+        </p>
+      )}
+      {focusedSubObj && !canEdit && (
+        <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
+          درس فرعي من «{lesson.title}»
         </p>
       )}
 

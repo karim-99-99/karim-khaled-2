@@ -31,26 +31,43 @@ def free_question_limit() -> int:
     return int(getattr(settings, "FREE_TIER_QUESTION_LIMIT", 10))
 
 
-def teacher_subject_ids(user):
-    """Subjects a teacher may teach/view: GroupTeacher links + taught_subject."""
+def teacher_account_subject_ids(user):
+    """
+    Subjects configured on the teacher account (taught_subject + explicit roles).
+    Does NOT include GroupTeacher links — those must not invent new subjects.
+    """
     if user is None:
         return set()
     if getattr(user, "is_admin_role", False):
         from catalog.models import Subject
 
         return set(Subject.objects.values_list("id", flat=True))
-    from groups.models import GroupTeacher, TeacherSubjectRole
+    from groups.models import TeacherSubjectRole
 
     ids = set(
-        GroupTeacher.objects.filter(teacher=user).values_list("subject_id", flat=True)
-    )
-    ids |= set(
         TeacherSubjectRole.objects.filter(teacher=user).values_list(
             "subject_id", flat=True
         )
     )
     if getattr(user, "taught_subject_id", None):
         ids.add(user.taught_subject_id)
+    return {i for i in ids if i is not None}
+
+
+def teacher_subject_ids(user):
+    """Subjects a teacher may teach/view: GroupTeacher links + account subjects."""
+    if user is None:
+        return set()
+    if getattr(user, "is_admin_role", False):
+        from catalog.models import Subject
+
+        return set(Subject.objects.values_list("id", flat=True))
+    from groups.models import GroupTeacher
+
+    ids = set(
+        GroupTeacher.objects.filter(teacher=user).values_list("subject_id", flat=True)
+    )
+    ids |= teacher_account_subject_ids(user)
     return {i for i in ids if i is not None}
 
 
@@ -68,7 +85,25 @@ def teacher_role_for_subject(user, subject_id) -> str | None:
 
     row = TeacherSubjectRole.objects.filter(teacher=user, subject_id=sid).first()
     if row:
-        return row.role
+        if row.role == TeacherSubjectRole.Role.MAIN:
+            return "main"
+        # Critical #11: a stale "secondary" row on the teacher's own taught
+        # subject (often left after wrong group/subject links) must not hide
+        # them as secondary when no other main exists for that subject.
+        if getattr(user, "taught_subject_id", None) == sid:
+            other_main = (
+                TeacherSubjectRole.objects.filter(
+                    subject_id=sid, role=TeacherSubjectRole.Role.MAIN
+                )
+                .exclude(teacher_id=user.id)
+                .exists()
+            )
+            if not other_main:
+                TeacherSubjectRole.objects.filter(pk=row.pk).update(
+                    role=TeacherSubjectRole.Role.MAIN
+                )
+                return "main"
+        return "secondary"
     # Legacy: taught_subject without explicit role → treat as main for that subject
     if getattr(user, "taught_subject_id", None) == sid:
         return "main"

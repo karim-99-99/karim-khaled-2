@@ -23,6 +23,7 @@ export default function Home() {
   const [joinMsg, setJoinMsg] = useState("");
   const [dashboard, setDashboard] = useState(null);
   const [dailyTasks, setDailyTasks] = useState([]);
+  const [todayClassEnded, setTodayClassEnded] = useState(false);
   const isTeacher = user?.role === "teacher";
   const isAdmin = user?.role === "admin";
   const isSubscribed = user?.role === "student" && user?.has_active_subscription;
@@ -82,13 +83,20 @@ export default function Home() {
               .then((res) => {
                 if (!cancelled) {
                   setDailyTasks(res.data.current_daily_tasks || res.data.released_tasks || []);
+                  setTodayClassEnded(Boolean(res.data.today_class_ended));
                 }
               })
               .catch(() => {
-                if (!cancelled) setDailyTasks([]);
+                if (!cancelled) {
+                  setDailyTasks([]);
+                  setTodayClassEnded(false);
+                }
               })
           : Promise.resolve().then(() => {
-              if (!cancelled) setDailyTasks([]);
+              if (!cancelled) {
+                setDailyTasks([]);
+                setTodayClassEnded(false);
+              }
             });
       await Promise.all([freeP, nextP, dashP, tasksP]);
     };
@@ -184,8 +192,24 @@ export default function Home() {
                     : ""}
                 </div>
               </div>
-              <span className={`tag ${done ? "ok" : t.type === "collection" ? "new" : "due"}`}>
-                {done ? "✓ تم" : t.type === "collection" ? "ابدأ ←" : "ينتهي اليوم"}
+              <span
+                className={`tag ${
+                  done
+                    ? t.on_time === false
+                      ? "due"
+                      : "ok"
+                    : t.type === "collection"
+                      ? "new"
+                      : "due"
+                }`}
+              >
+                {done
+                  ? t.on_time === false
+                    ? "تم متأخراً"
+                    : "✓ تم"
+                  : t.type === "collection"
+                    ? "ابدأ"
+                    : "ينتهي اليوم"}
               </span>
             </li>
           );
@@ -202,27 +226,66 @@ export default function Home() {
             <div className="t-name">
               {allDone
                 ? "أتممت مهام اليوم 🎉"
-                : !dailyTasks.length && nextWhenLabel
-                  ? `لا مهام الآن · ستظهر بعد حصتك القادمة ${nextWhenLabel}`
-                  : !dailyTasks.length
-                    ? "لا مهام الآن · ستظهر بعد حصتك القادمة"
-                    : "لا مهام من هذا النوع الآن"}
+                : !dailyTasks.length && todayClassEnded
+                  ? "لا توجد مهام اليوم"
+                  : !dailyTasks.length && nextWhenLabel
+                    ? `لا مهام الآن · ستظهر بعد حصتك القادمة ${nextWhenLabel}`
+                    : !dailyTasks.length
+                      ? "لا مهام الآن · ستظهر بعد حصتك القادمة"
+                      : "لا مهام من هذا النوع الآن"}
             </div>
           </li>
         )}
       </>
     );
   }
-  const todayTests = (dashboard?.tests || [])
-    .filter((t) => !(t.solved || t.my_score != null || t.status === "solved") && !(t.is_upcoming || t.status === "upcoming"))
-    .slice(0, 1);
+  const todayTests = (() => {
+    const all = dashboard?.tests || [];
+    const open = all.filter(
+      (t) =>
+        !(t.solved || t.my_score != null || t.status === "solved") &&
+        !(t.is_upcoming || t.status === "upcoming") &&
+        t.status !== "closed",
+    );
+    if (open.length) return open.slice(0, 1);
+    // Required #5: show nearest upcoming when nothing is open yet.
+    return all
+      .filter(
+        (t) =>
+          !(t.solved || t.my_score != null || t.status === "solved") &&
+          (t.is_upcoming || t.status === "upcoming"),
+      )
+      .slice(0, 1);
+  })();
 
   if (showMarketing) {
     return <LandingExact ctaTo={ctaTo} courseTo={courseTo} />;
   }
 
+  const billing = user?.billing;
+  const payReminder = Boolean(billing?.needs_first_payment);
+
   return (
     <div className={showStudentDash ? "dash-exact" : "home-page home-page--dash"}>
+      {showStudentDash && payReminder ? (
+        <div className="banner" style={{ marginBottom: 16 }}>
+          يجب دفع القسط الأول من الاشتراك الذهبي (330 ر.س)
+          {billing?.installment_1_due ? ` · الاستحقاق ${billing.installment_1_due}` : ""}
+          {billing?.trial_ended ? " · انتهت التجربة المجانية" : " · قرب انتهاء التجربة"}
+          .{" "}
+          {billing?.pay_url ? (
+            <a href={billing.pay_url} target="_blank" rel="noreferrer">ادفع الآن ←</a>
+          ) : (
+            <Link to="/subscription">الذهاب للدفع ←</Link>
+          )}
+        </div>
+      ) : null}
+      {showStudentDash && billing?.content_unlock_frozen ? (
+        <div className="banner" style={{ marginBottom: 16 }}>
+          فتح الدروس الجديدة متوقف بسبب تأخر قسط. المحتوى السابق يبقى متاحاً.{" "}
+          <Link to="/subscription">دفع الأقساط ←</Link>
+        </div>
+      ) : null}
       {showStudentDash && showGoldHome && (
         <>
           <section className={session ? `nc ${subjectClass(sessionKey)}` : "next"}>
@@ -367,8 +430,8 @@ export default function Home() {
                   </svg>
                 </div>
                 <div>
-                  <h4>اختبار اليوم</h4>
-                  <span>اختبار واحد يومياً على دروسك</span>
+                  <h4>اختباراتك</h4>
+                  <span>أقرب اختبار متاح أو قادم</span>
                 </div>
               </div>
             </div>
@@ -378,13 +441,20 @@ export default function Home() {
                   <>
                     <div className="ex-head2">
                       <span className="tag new">{todayTests[0].subject_name || "مادة"}</span>
+                      {todayTests[0].is_upcoming || todayTests[0].status === "upcoming" ? (
+                        <span className="tag due" style={{ marginInlineStart: 6 }}>قريباً</span>
+                      ) : null}
                     </div>
                     <b>{todayTests[0].title || todayTests[0].name}</b>
-                    <p>اختبار على دروسك، يتم تصحيحه تلقائياً وتظهر نتيجتك فوراً</p>
+                    <p>
+                      {todayTests[0].opens_at || todayTests[0].opens_label
+                        ? `الموعد: ${todayTests[0].opens_label || todayTests[0].opens_at}`
+                        : "اختبار على دروسك، يُصحَّح تلقائياً وتظهر نتيجتك فوراً"}
+                    </p>
                   </>
                 ) : (
                   <>
-                    <b>ما في اختبار مفتوح الآن</b>
+                    <b>لا اختبارات متاحة الآن</b>
                     <p>جرّب المحاكي الشخصي لاختبار نفسك على أي مادة</p>
                   </>
                 )}
@@ -396,7 +466,7 @@ export default function Home() {
                     <span>سؤال</span>
                   </div>
                   <div>
-                    <strong>{todayTests[0].duration_minutes || todayTests[0].time_limit_minutes || "—"}</strong>
+                    <strong>{todayTests[0].duration_value || todayTests[0].duration_minutes || "—"}</strong>
                     <span>دقيقة</span>
                   </div>
                   <div>
@@ -405,8 +475,21 @@ export default function Home() {
                   </div>
                 </div>
               )}
-              <Link to={todayTests[0] ? "/tests" : "/tests/simulator"} className="ex-btn big">
-                {todayTests[0] ? "ابدأ الاختبار" : "افتح المحاكي"}
+              <Link
+                to={
+                  todayTests[0]
+                    ? todayTests[0].is_upcoming || todayTests[0].status === "upcoming"
+                      ? "/tests"
+                      : `/tests/teacher/${todayTests[0].id}`
+                    : "/tests/simulator"
+                }
+                className="ex-btn big"
+              >
+                {todayTests[0]
+                  ? todayTests[0].is_upcoming || todayTests[0].status === "upcoming"
+                    ? "عرض الموعد"
+                    : "ابدأ الاختبار"
+                  : "افتح المحاكي"}
               </Link>
             </div>
           </div>

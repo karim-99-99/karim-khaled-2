@@ -1,7 +1,7 @@
 from rest_framework import generics, permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from core.access import assign_teacher_subject_role, subjects_missing_main_teacher
 from core.permissions import IsAdmin
@@ -11,6 +11,7 @@ from .models import User
 from .serializers import (
     ChangePasswordSerializer,
     EmailTokenObtainPairSerializer,
+    EpochTokenRefreshSerializer,
     RegisterSerializer,
     UserSerializer,
 )
@@ -24,6 +25,11 @@ class RegisterView(generics.CreateAPIView):
 
 class LoginView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
+    permission_classes = [permissions.AllowAny]
+
+
+class RefreshView(TokenRefreshView):
+    serializer_class = EpochTokenRefreshSerializer
     permission_classes = [permissions.AllowAny]
 
 
@@ -79,7 +85,8 @@ def teacher_list(request):
 
     qs = (
         User.objects.filter(role=User.Role.TEACHER)
-        .prefetch_related(active_subs_prefetch())
+        .select_related("taught_subject")
+        .prefetch_related("subject_roles", active_subs_prefetch())
         .order_by("full_name")
     )
     return Response(AdminUserSerializer(qs, many=True).data)
@@ -105,12 +112,14 @@ def admin_accounts(request):
 
     from accounts.models import ParentTelegramLink
     from accounts.parent_telegram import ensure_parent_link_code, parent_link_url
+    from billing.trial import billing_payload
 
     _fill_missing_parent_codes()
 
     students = []
     for u in (
         User.objects.filter(role=User.Role.STUDENT)
+        .select_related("billing_profile")
         .prefetch_related(
             Prefetch(
                 "group_memberships",
@@ -131,6 +140,7 @@ def admin_accounts(request):
             parent_links = list(
                 ParentTelegramLink.objects.filter(student=u, is_active=True)
             )
+        sub_payload = _subscription_payload(u)
         students.append(
             {
                 "id": u.id,
@@ -147,7 +157,8 @@ def admin_accounts(request):
                 "is_active": u.is_active,
                 "has_usable_password": u.has_usable_password(),
                 "created_at": u.created_at,
-                "subscription": _subscription_payload(u),
+                "subscription": sub_payload,
+                "billing": billing_payload(u),
                 "groups": groups,
                 "groups_count": len(groups),
                 "parent_telegram": {
@@ -224,12 +235,34 @@ def admin_accounts(request):
             }
         )
 
+    from core.plans import GOLD_PLANS
+
+    gold_without_group = [
+        {
+            "id": s["id"],
+            "full_name": s["full_name"],
+            "email": s["email"],
+            "phone": s["phone"],
+            "subscription_plan": (s.get("subscription") or {}).get(
+                "subscription_plan"
+            ),
+            "subscription_end": (s.get("subscription") or {}).get(
+                "subscription_end"
+            ),
+        }
+        for s in students
+        if (s.get("groups_count") or 0) == 0
+        and (s.get("subscription") or {}).get("subscription_status") == "active"
+        and (s.get("subscription") or {}).get("subscription_plan") in GOLD_PLANS
+    ]
+
     return Response(
         {
             "students": students,
             "teachers": teachers,
             "totals": {"students": len(students), "teachers": len(teachers)},
             "subjects_missing_main": subjects_missing_main_teacher(),
+            "gold_without_group": gold_without_group,
         }
     )
 
@@ -296,7 +329,28 @@ def set_user_active(request, user_id):
         return Response(
             {"detail": "لا يمكن تعطيل حساب مدير"}, status=status.HTTP_400_BAD_REQUEST
         )
-    user.is_active = bool(request.data.get("is_active", not user.is_active))
+    raw = request.data.get("is_active", not user.is_active)
+    if isinstance(raw, str):
+        want_active = raw.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        want_active = bool(raw)
+    # Medium #21: deactivating is platform-wide — require explicit confirm flag.
+    if user.is_active and not want_active:
+        confirmed = request.data.get("confirm_platform_deactivate")
+        if confirmed in (True, "true", "1", 1, "yes"):
+            pass
+        else:
+            return Response(
+                {
+                    "detail": (
+                        "إيقاف الحساب يعطّل دخوله للمنصة كلها (وليس المجموعة فقط). "
+                        "أعد الطلب مع confirm_platform_deactivate=true بعد التأكيد."
+                    ),
+                    "requires_confirm": True,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    user.is_active = want_active
     user.save(update_fields=["is_active"])
     return Response(AdminUserSerializer(user).data)
 

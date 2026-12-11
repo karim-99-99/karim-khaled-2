@@ -13,11 +13,14 @@ client.interceptors.request.use((config) => {
 
 let refreshPromise = null;
 
-function refreshAccess() {
+export function refreshAccess() {
   if (!refreshPromise) {
     const refresh = localStorage.getItem("refresh");
+    if (!refresh) {
+      return Promise.reject(new Error("NO_REFRESH"));
+    }
     refreshPromise = axios
-      .post(`${baseURL}/auth/refresh/`, { refresh })
+      .post(`${baseURL}/auth/refresh/`, { refresh }, { timeout: 60000 })
       .then(({ data }) => {
         localStorage.setItem("access", data.access);
         if (data.refresh) localStorage.setItem("refresh", data.refresh);
@@ -30,10 +33,26 @@ function refreshAccess() {
   return refreshPromise;
 }
 
+/** Ensure a usable access token exists (refresh when missing/about to be needed). */
+export async function ensureAccessToken() {
+  const access = localStorage.getItem("access");
+  const refresh = localStorage.getItem("refresh");
+  if (!refresh) return null;
+  if (!access) {
+    return refreshAccess();
+  }
+  return access;
+}
+
 function clearAuth() {
   localStorage.removeItem("access");
   localStorage.removeItem("refresh");
   localStorage.removeItem("user");
+}
+
+function isAuthFailure(err) {
+  const status = err?.response?.status;
+  return status === 401 || status === 403;
 }
 
 client.interceptors.response.use(
@@ -53,10 +72,13 @@ client.interceptors.response.use(
         original.headers = original.headers || {};
         original.headers.Authorization = `Bearer ${access}`;
         return client(original);
-      } catch {
-        clearAuth();
-        if (!window.location.pathname.startsWith("/login")) {
-          window.location.href = "/login";
+      } catch (refreshErr) {
+        // Only wipe the session on a real auth rejection — not timeouts/5xx/cold start.
+        if (isAuthFailure(refreshErr)) {
+          clearAuth();
+          if (!window.location.pathname.startsWith("/login")) {
+            window.location.href = "/login";
+          }
         }
       }
     }

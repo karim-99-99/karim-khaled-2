@@ -164,3 +164,63 @@ class AvailabilityGuardTests(TestCase):
         )
         self.assertEqual(res.status_code, 400)
         self.assertIn("مغلق", str(res.data))
+
+    def test_edit_title_without_availability_this_week(self):
+        """Critical #5: renaming/status must work even if teacher has no windows now."""
+        from scheduling.models import Session
+
+        start = self._sunday_at(16)
+        self._slot(start)
+        self.client.force_authenticate(user=self.admin)
+        create = self.client.post(
+            "/api/sessions/",
+            {
+                "title": "مقدمة",
+                "subject": self.bio.id,
+                "group": self.g.id,
+                "teacher": self.teacher.id,
+                "start_time": start.isoformat(),
+                "duration_minutes": 60,
+                "status": "scheduled",
+            },
+            format="json",
+        )
+        self.assertEqual(create.status_code, 201, create.data)
+        session_id = create.data["id"]
+        # Wipe this week's availability (old class still exists).
+        TeacherAvailability.objects.filter(teacher=self.teacher).delete()
+        res = self.client.patch(
+            f"/api/sessions/{session_id}/",
+            {"title": "مقدمة — محدّث", "status": "done"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.data)
+        session = Session.objects.get(id=session_id)
+        self.assertEqual(session.title, "مقدمة — محدّث")
+        self.assertEqual(session.status, "done")
+
+    def test_edit_time_still_requires_availability(self):
+        start = self._sunday_at(16)
+        self._slot(start)
+        self.client.force_authenticate(user=self.admin)
+        create = self.client.post(
+            "/api/sessions/",
+            {
+                "title": "حصة",
+                "subject": self.bio.id,
+                "group": self.g.id,
+                "teacher": self.teacher.id,
+                "start_time": start.isoformat(),
+                "duration_minutes": 60,
+            },
+            format="json",
+        )
+        self.assertEqual(create.status_code, 201, create.data)
+        TeacherAvailability.objects.filter(teacher=self.teacher).delete()
+        res = self.client.patch(
+            f"/api/sessions/{create.data['id']}/",
+            {"start_time": self._sunday_at(18).isoformat()},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("مواعيد", str(res.data))

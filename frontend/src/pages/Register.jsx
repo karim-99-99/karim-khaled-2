@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import TelegramLoginButton from "../components/TelegramLoginButton";
+import { BUSINESS, telegramHref } from "../legal/business";
 import "../styles/auth-exact.css";
 
 const SA_REGIONS = [
@@ -39,6 +40,7 @@ export default function Register() {
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const [registered, setRegistered] = useState(false);
 
   function set(k, v) {
     setForm((f) => ({ ...f, [k]: v }));
@@ -80,7 +82,7 @@ export default function Register() {
         password: form.password,
       };
       await register(payload);
-      navigate("/");
+      setRegistered(true);
     } catch (err) {
       if (err?.message === "ACCOUNT_CREATED_LOGIN_FAILED") {
         setErrors({
@@ -105,6 +107,31 @@ export default function Register() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (registered) {
+    return (
+      <div className="auth-exact">
+        <div className="auth-panel card form-card">
+          <h2>تم إنشاء حسابك ✓</h2>
+          <p className="auth-sub">
+            سجّل الدخول ثم من صفحة الاشتراكات اضغط «تفعيل الأسبوع المجاني»، وبعدها أرسل رسالة لخدمة العملاء على تيليجرام.
+          </p>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/login")}>
+            تسجيل الدخول ومتابعة الاشتراك
+          </button>
+          <a
+            className="btn btn-ghost btn-block"
+            style={{ marginTop: 10 }}
+            href={telegramHref("الرجاء تفعيل الاشتراك المجاني")}
+            target="_blank"
+            rel="noreferrer"
+          >
+            تيليجرام خدمة العملاء ({BUSINESS.supportTelegram})
+          </a>
+        </div>
+      </div>
+    );
   }
 
   return (

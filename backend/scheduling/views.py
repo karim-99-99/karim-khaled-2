@@ -59,14 +59,14 @@ class SessionViewSet(viewsets.ModelViewSet):
                 Q(teacher=user)
                 | (Q(group_id__in=group_ids) & Q(subject_id__in=subject_ids))
             ).distinct()
-        else:
-            group_ids = list(
-                GroupStudent.objects.filter(student=user).values_list(
-                    "group_id", flat=True
-                )
-            )
-            qs = qs.filter(group_id__in=group_ids)
-        return qs
+            return qs
+        # Critical #15: students see ONLY sessions of groups they belong to.
+        from core.time_rules import student_group_ids
+
+        group_ids = student_group_ids(user)
+        if not group_ids:
+            return qs.none()
+        return qs.filter(group_id__in=group_ids)
 
     def list(self, request, *args, **kwargs):
         from core.plans import assert_gold_feature
@@ -253,7 +253,7 @@ class SessionViewSet(viewsets.ModelViewSet):
         """
         from core.plans import assert_gold_feature
 
-        from core.time_rules import class_state, teacher_joined
+        from core.time_rules import class_state
 
         user = request.user
         if getattr(user, "is_student", False):
@@ -264,28 +264,43 @@ class SessionViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("هذه الحصة ليست لمجموعتك")
 
         now = timezone.now()
+        from core.time_rules import student_can_join_live, teacher_can_join_live
+
         if getattr(user, "is_student", False):
-            # Students may join only after the teacher has entered (Task 15).
+            # Students may join only after the teacher has entered (brief 1.3 / QA #18).
             state = class_state(session, now)
             if state == "ended" or now > session.end_time:
                 return Response(
                     {"detail": "انتهت الحصة"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if not teacher_joined(session):
+            if not student_can_join_live(session, now):
+                if state == "upcoming":
+                    local = session.start_time
+                    try:
+                        from core.time_rules import to_riyadh
+
+                        local = to_riyadh(session.start_time) or session.start_time
+                    except Exception:
+                        pass
+                    when = local.strftime("%H:%M") if hasattr(local, "strftime") else ""
+                    raise PermissionDenied(
+                        f"الحصة لم تبدأ بعد"
+                        + (f" (تبدأ الساعة {when})" if when else "")
+                        + ". انتظر دخول المدرس."
+                    )
                 raise PermissionDenied(
                     "لا يمكن دخول الحصة قبل دخول المدرس. انتظر «مباشر الآن»."
                 )
         elif not user.is_admin_role:
-            opens = session.start_time - timedelta(minutes=10)
-            if now < opens:
+            if not teacher_can_join_live(session, now):
+                if now > session.end_time:
+                    return Response(
+                        {"detail": "انتهت الحصة"},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 return Response(
                     {"detail": "يُفتح رابط الدخول قبل الحصة بعشر دقائق"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if now > session.end_time:
-                return Response(
-                    {"detail": "انتهت الحصة"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 

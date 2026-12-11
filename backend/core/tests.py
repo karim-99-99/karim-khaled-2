@@ -150,6 +150,29 @@ class TeacherSubjectRoleTests(TestCase):
             teacher_role_for_subject(self.main, self.math.id), "secondary"
         )
 
+    def test_stale_secondary_on_taught_subject_heals_to_main(self):
+        """Critical #11: account subject marked secondary with no other main → main."""
+        TeacherSubjectRole.objects.filter(
+            teacher=self.main, subject=self.math
+        ).update(role=TeacherSubjectRole.Role.SECONDARY)
+        self.main.refresh_from_db()
+        self.assertEqual(self.main.taught_subject_id, self.math.id)
+        self.assertEqual(
+            teacher_role_for_subject(self.main, self.math.id), "main"
+        )
+        self.assertTrue(teacher_can_edit_content(self.main, self.math.id))
+        self.assertEqual(
+            TeacherSubjectRole.objects.get(
+                teacher=self.main, subject=self.math
+            ).role,
+            TeacherSubjectRole.Role.MAIN,
+        )
+        # Real secondary stays secondary when another main exists.
+        self.assertEqual(
+            teacher_role_for_subject(self.secondary, self.math.id), "secondary"
+        )
+        self.assertFalse(teacher_can_edit_content(self.secondary, self.math.id))
+
 
 class GoldSilverPlanGateTests(TestCase):
     def setUp(self):

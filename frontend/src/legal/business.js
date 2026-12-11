@@ -17,33 +17,51 @@ export const BUSINESS = {
   supportEmailAlt: "Keemkh59@icloud.com",
   supportPhone: "+20 15 0568 8548",
   supportWhatsapp: "+20 15 0568 8548",
-  supportHours: "يومياً من ١٠ صباحاً حتى ١٠ مساءً (بتوقيت القاهرة)",
-  supportHoursEn: "daily, 10:00–22:00 Cairo time",
+  supportTelegram: "+20 15 0568 8548",
+  supportHours: "يومياً من ١٠ صباحاً حتى ١٠ مساءً (بتوقيت السعودية)",
+  supportHoursEn: "daily, 10:00–22:00 Saudi time (Asia/Riyadh)",
   responseTime: "خلال يوم عمل واحد",
-  // Registered address (يُستكمل بالعنوان المسجّل في Stripe)
-  address: "جمهورية مصر العربية",
-  country: "مصر",
-  governingLaw: "جمهورية مصر العربية",
-  refundWindowDays: 7,
-  // Refund allowed only while this share of the paid content is still unused.
-  refundMaxUsagePercent: 10,
+  // Public-facing copy for Saudi students (medium #36).
+  address: "خدمة تعليمية لطلاب التحصيلي في المملكة العربية السعودية",
+  country: "السعودية",
+  governingLaw: "الأنظمة المعمول بها في المملكة العربية السعودية",
+  // Free trial (admin may set 7 or 10 days). After it ends: no cash refund.
+  freeTrialDaysDefault: 7,
+  freeTrialDaysAlt: 10,
+  // Paid installments / amounts paid after trial are non-refundable.
+  paidAmountsRefundable: false,
   refundProcessingDays: "٥ إلى ١٠ أيام عمل",
   refundProcessingDaysEn: "5–10 business days",
+  // Gold cohort billing (semi-automatic invoices).
+  goldPriceSar: 990,
+  goldInstallmentSar: 330,
+  goldInstallmentCount: 3,
+  goldInstallment2Due: "2027-03-01",
+  goldInstallment3Due: "2027-04-01",
+  goldInstallment2LabelAr: "١ مارس ٢٠٢٧",
+  goldInstallment3LabelAr: "١ أبريل ٢٠٢٧",
   minAge: 13,
   acceptedCards: ["Visa", "Mastercard", "mada"],
   paymentProcessor: "Stripe",
-  lastUpdated: "٧ نوفمبر ٢٠٢٦",
+  lastUpdated: "٣ ديسمبر ٢٠٢٦",
   social: {
     whatsapp: "https://wa.me/201505688548",
     instagram: "#",
     tiktok: "https://www.tiktok.com/@maramedu0",
-    telegram: "#",
+    telegram: "https://t.me/+201505688548",
     x: "#",
   },
 };
 
 export function whatsappHref(text = "") {
   const base = BUSINESS.social.whatsapp;
+  if (!text) return base;
+  return `${base}?text=${encodeURIComponent(text)}`;
+}
+
+/** Opens Telegram chat with support (phone deep-link). Optional prefilled text. */
+export function telegramHref(text = "") {
+  const base = BUSINESS.social.telegram;
   if (!text) return base;
   return `${base}?text=${encodeURIComponent(text)}`;
 }

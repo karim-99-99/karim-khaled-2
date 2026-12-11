@@ -557,3 +557,37 @@ class StudentJoinGateTests(TestCase):
         self.assertEqual(row.status, SessionAttendance.Status.PRESENT)
         self.assertEqual(row.status_source, SessionAttendance.StatusSource.AUTO)
         self.assertIsNotNone(row.joined_at)
+
+    def test_teacher_blocked_more_than_10_minutes_early(self):
+        """Critical #18: teacher join opens only 10 minutes before start."""
+        future = Session.objects.create(
+            subject=self.subject,
+            group=self.group,
+            teacher=self.teacher,
+            title="حصة لاحقة",
+            start_time=timezone.now() + timedelta(hours=2),
+            duration_minutes=60,
+            zoom_link="https://zoom.example/j/2",
+        )
+        self.client.force_authenticate(user=self.teacher)
+        res = self.client.post(f"/api/sessions/{future.id}/join/")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("عشر", res.data.get("detail", ""))
+
+    def test_list_exposes_can_join_and_hint_for_student(self):
+        upcoming = Session.objects.create(
+            subject=self.subject,
+            group=self.group,
+            teacher=self.teacher,
+            title="قادمة",
+            start_time=timezone.now() + timedelta(days=1),
+            duration_minutes=60,
+            zoom_link="https://zoom.example/j/3",
+        )
+        self.client.force_authenticate(user=self.student)
+        res = self.client.get("/api/sessions/")
+        self.assertEqual(res.status_code, 200)
+        rows = res.data["results"] if isinstance(res.data, dict) else res.data
+        row = next(r for r in rows if r["id"] == upcoming.id)
+        self.assertFalse(row["can_join"])
+        self.assertTrue(str(row["join_hint"]).startswith("تبدأ"))

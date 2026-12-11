@@ -19,6 +19,8 @@ class SessionSerializer(serializers.ModelSerializer):
     attendance_summary = serializers.SerializerMethodField()
     bbb_configured = serializers.SerializerMethodField()
     join_mode = serializers.SerializerMethodField()
+    can_join = serializers.SerializerMethodField()
+    join_hint = serializers.SerializerMethodField()
     is_extra = serializers.BooleanField(read_only=True)
     # datetime-local has no offset. Always read and write it as Asia/Riyadh,
     # so a class entered for today is not stored as the next Riyadh day.
@@ -49,6 +51,8 @@ class SessionSerializer(serializers.ModelSerializer):
             "bbb_meeting_id",
             "bbb_configured",
             "join_mode",
+            "can_join",
+            "join_hint",
             "teacher_joined_zoom",
             "teacher_joined_zoom_at",
             "status",
@@ -73,6 +77,8 @@ class SessionSerializer(serializers.ModelSerializer):
             "bbb_meeting_id",
             "bbb_configured",
             "join_mode",
+            "can_join",
+            "join_hint",
         ]
 
     def get_subject_theme_key(self, obj):
@@ -131,6 +137,80 @@ class SessionSerializer(serializers.ModelSerializer):
         if obj.zoom_link:
             return "zoom"
         return "none"
+
+    def _join_user(self):
+        request = self.context.get("request")
+        return getattr(request, "user", None)
+
+    def get_can_join(self, obj):
+        """Critical #18: same join gate the /join/ action enforces."""
+        from django.utils import timezone
+
+        from core.time_rules import (
+            student_can_join_live,
+            teacher_can_join_live,
+        )
+
+        user = self._join_user()
+        if user is None or not getattr(user, "is_authenticated", False):
+            return False
+        now = timezone.now()
+        if getattr(user, "is_admin_role", False):
+            from core.time_rules import session_ended
+
+            return not session_ended(obj, now)
+        if getattr(user, "is_student", False):
+            return student_can_join_live(obj, now)
+        if getattr(user, "is_teacher", False):
+            return teacher_can_join_live(obj, now)
+        return False
+
+    def get_join_hint(self, obj):
+        """Arabic label when the join button must stay disabled."""
+        from django.utils import timezone
+
+        from core.time_rules import (
+            class_state,
+            session_ended,
+            student_can_join_live,
+            teacher_can_join_live,
+            to_riyadh,
+        )
+
+        user = self._join_user()
+        now = timezone.now()
+        if session_ended(obj, now):
+            return "انتهت الحصة"
+        if user is not None and getattr(user, "is_student", False):
+            if student_can_join_live(obj, now):
+                return ""
+            state = class_state(obj, now)
+            if state == "waiting_teacher":
+                return "ستبدأ قريبًا"
+            local = to_riyadh(obj.start_time)
+            if local is None:
+                return "لم تبدأ بعد"
+            weekdays = (
+                "الاثنين",
+                "الثلاثاء",
+                "الأربعاء",
+                "الخميس",
+                "الجمعة",
+                "السبت",
+                "الأحد",
+            )
+            wd = weekdays[local.weekday()]
+            hour = local.hour % 12 or 12
+            minute = local.minute
+            ampm = "م" if local.hour >= 12 else "ص"
+            return f"تبدأ {wd} {hour}:{minute:02d} {ampm}"
+        if user is not None and (
+            getattr(user, "is_teacher", False) or getattr(user, "is_admin_role", False)
+        ):
+            if teacher_can_join_live(obj, now) or getattr(user, "is_admin_role", False):
+                return ""
+            return "يُفعَّل قبل الموعد بـ 10 دقائق"
+        return "لم تبدأ بعد"
 
     def get_session_number(self, obj):
         if getattr(obj, "session_type", None) == Session.SessionType.EXTRA:
@@ -211,7 +291,7 @@ class SessionSerializer(serializers.ModelSerializer):
                 self.fields["teacher_joined_zoom"].read_only = False
 
     def validate(self, attrs):
-        """Reject overlapping sessions for the same teacher or group (admin may confirm)."""
+        """Hard-reject overlapping sessions for the same teacher (any group/subject)."""
         start = attrs.get("start_time", getattr(self.instance, "start_time", None))
         duration = (
             attrs.get(
@@ -221,6 +301,20 @@ class SessionSerializer(serializers.ModelSerializer):
         )
         teacher = attrs.get("teacher", getattr(self.instance, "teacher", None))
         group = attrs.get("group", getattr(self.instance, "group", None))
+        subject = attrs.get("subject", getattr(self.instance, "subject", None))
+        # Admin create payload often omits teacher; resolve from group+subject
+        # before overlap checks (teacher is assigned later in perform_create).
+        if not teacher and group and subject:
+            from groups.models import GroupTeacher
+
+            link = (
+                GroupTeacher.objects.filter(group=group, subject=subject)
+                .select_related("teacher")
+                .first()
+            )
+            if link:
+                teacher = link.teacher
+                attrs["teacher"] = teacher
         session_type = attrs.get(
             "session_type", getattr(self.instance, "session_type", Session.SessionType.FOUNDATION)
         )
@@ -233,51 +327,88 @@ class SessionSerializer(serializers.ModelSerializer):
             )
         if not start:
             return attrs
+
+        # Critical #5: availability / overlap only when creating or changing the slot.
+        # Title/status/name edits must save even if the teacher has no windows this week.
+        # (PATCH often re-sends start_time unchanged — compare values, not keys.)
+        is_create = self.instance is None or not getattr(self.instance, "pk", None)
+
+        def _schedule_changed():
+            if is_create:
+                return True
+            if "start_time" in attrs and attrs["start_time"] is not None:
+                old = self.instance.start_time
+                new = attrs["start_time"]
+                if old is None or abs((new - old).total_seconds()) > 1:
+                    return True
+            if "duration_minutes" in attrs:
+                old_d = int(self.instance.duration_minutes or 60)
+                new_d = int(attrs.get("duration_minutes") or 60)
+                if new_d != old_d:
+                    return True
+            return False
+
+        if not _schedule_changed():
+            return attrs
+
         end = start + timedelta(minutes=duration)
         qs = Session.objects.all()
         if self.instance and self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
-        window_start = start - timedelta(hours=6)
-        window_end = end + timedelta(hours=6)
-        candidates = qs.filter(
-            start_time__gte=window_start, start_time__lte=window_end
-        )
         teacher_id = getattr(teacher, "id", teacher) if teacher else None
         group_id = getattr(group, "id", group) if group else None
-        request = self.context.get("request")
-        confirm_overlap = False
-        if request is not None:
-            raw = request.data.get("confirm_overlap")
-            confirm_overlap = raw in (True, "true", "1", 1)
-            if confirm_overlap and not getattr(request.user, "is_admin_role", False):
-                confirm_overlap = False
-        for row in candidates:
+
+        def _overlaps(row):
             row_end = row.start_time + timedelta(minutes=row.duration_minutes or 60)
-            if not (row.start_time < end and row_end > start):
-                continue
-            label = (
+            return row.start_time < end and row_end > start
+
+        def _label(row):
+            return (
                 (row.title_override or "").strip()
                 or (row.title or "").strip()
                 or (row.subject.name if row.subject_id else "")
                 or f"#{row.id}"
             )
-            if teacher_id and row.teacher_id == teacher_id:
-                msg = (
-                    f"تحذير: تعارض موعد مع حصة «{label}» لنفس المدرس "
-                    f"({row.start_time.strftime('%Y-%m-%d %H:%M')})."
-                )
-                if confirm_overlap:
+
+        def _when(row):
+            local = row.start_time
+            try:
+                from core.time_rules import to_riyadh
+
+                local = to_riyadh(row.start_time) or row.start_time
+            except Exception:
+                pass
+            return local.strftime("%Y-%m-%d %H:%M")
+
+        # Include long sessions that started earlier but still cover this slot.
+        lookback = start - timedelta(hours=36)
+        if teacher_id:
+            for row in qs.filter(teacher_id=teacher_id, start_time__lt=end, start_time__gte=lookback):
+                if not _overlaps(row):
                     continue
-                raise serializers.ValidationError({"start_time": msg})
-            if group_id and row.group_id == group_id:
-                msg = (
-                    f"تحذير: تعارض موعد مع حصة «{label}» لنفس المجموعة "
-                    f"({row.start_time.strftime('%Y-%m-%d %H:%M')}). "
-                    "أعد الإرسال مع confirm_overlap=true إن أردت المتابعة."
+                raise serializers.ValidationError(
+                    {
+                        "start_time": (
+                            f"لا يمكن جدولة حصة متعارضة مع حصة «{_label(row)}» "
+                            f"لنفس المدرس ({_when(row)}). "
+                            "اختر وقتاً لا يتداخل مع أي حصة أخرى للمدرس في أي مجموعة أو مادة."
+                        )
+                    }
                 )
-                if confirm_overlap:
+        if group_id:
+            for row in qs.filter(group_id=group_id, start_time__lt=end, start_time__gte=lookback):
+                if not _overlaps(row):
                     continue
-                raise serializers.ValidationError({"start_time": msg})
+                if teacher_id and row.teacher_id == teacher_id:
+                    continue  # already reported above
+                raise serializers.ValidationError(
+                    {
+                        "start_time": (
+                            f"لا يمكن جدولة حصة متعارضة مع حصة «{_label(row)}» "
+                            f"لنفس المجموعة ({_when(row)})."
+                        )
+                    }
+                )
 
         # The class must sit inside this week's saved windows, and outside admin closures.
         if teacher_id:
