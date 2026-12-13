@@ -76,7 +76,7 @@ export default function TestsHub() {
   }
 
   return (
-    <div>
+    <div className="tests-hub">
       <BackToCourses subjectId={subjectId} />
       <div className="breadcrumb">دورات &gt; <span>اختبارات</span></div>
       <div className="tests-hub__head">

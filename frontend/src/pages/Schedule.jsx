@@ -125,7 +125,7 @@ export default function Schedule() {
         }}
       >
         <h1 style={{ fontSize: 32, margin: 0 }}>جدول الحصص</h1>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div className="sched-weeks" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, -7))}>
             الأسبوع السابق
           </button>
@@ -146,7 +146,11 @@ export default function Schedule() {
 
       {!loading &&
         days.map((day) => (
-          <section key={day.key} style={{ marginBottom: 18 }}>
+          <section
+            key={day.key}
+            className={day.sessions.length === 0 ? "sched-empty" : undefined}
+            style={{ marginBottom: 18 }}
+          >
             <h2 style={{ fontSize: 18, margin: "0 0 8px" }}>
               {day.label}
               <span style={{ color: "var(--text-muted)", fontWeight: 500, marginInlineStart: 8 }}>

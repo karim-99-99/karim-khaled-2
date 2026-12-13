@@ -173,12 +173,25 @@ export default function Profile() {
             افتح الرابط من هاتف ولي الأمر أو أرسل له الكود ليربط حسابه ببوت مرام ويستلم تقارير الحصص.
           </p>
           <div style={{ display: "grid", gap: 10, marginBottom: 12 }}>
-            <Info label="كود الربط" value={parentLink.code} />
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 8rem" }}>
+                <Info label="كود الربط" value={parentLink.code} />
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  if (parentLink.code) navigator.clipboard?.writeText(parentLink.code);
+                }}
+              >
+                نسخ
+              </button>
+            </div>
             <div>
               <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 4 }}>رابط البوت</div>
               {String(parentLink.url || "").startsWith("http") ? (
-                <a href={parentLink.url} target="_blank" rel="noreferrer" style={{ fontWeight: 700, wordBreak: "break-all" }}>
-                  {parentLink.url}
+                <a href={parentLink.url} target="_blank" rel="noreferrer" className="btn btn-primary">
+                  افتح رابط البوت
                 </a>
               ) : (
                 <code style={{ fontWeight: 700 }}>{parentLink.url}</code>

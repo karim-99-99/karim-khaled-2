@@ -527,4 +527,109 @@ body {
   .site-footer__col:nth-child(n + 3) {
     display: none;
   }
+
+  .sched-weeks {
+    flex-wrap: nowrap !important;
+    width: 100%;
+  }
+
+  .sched-weeks .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .sched-empty {
+    margin-bottom: 8px !important;
+  }
+
+  .sched-empty h2 {
+    font-size: 15px;
+    margin: 0;
+  }
+
+  .results-page .rh .stats {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .results-page .rh .hstat {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 4px;
+  }
+
+  .results-page .rh .hstat b {
+    font-size: 18px;
+  }
+
+  .results-page .rh .hstat:nth-child(n + 4) {
+    display: none;
+  }
+
+  .results-page .filter .seg {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .results-page .filter .seg button {
+    flex: 1 1 auto;
+    white-space: normal;
+    padding: 8px 10px;
+  }
+
+  .tests-hub,
+  .tests-hub .test-row {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .test-row {
+    align-items: flex-start;
+  }
+
+  .lesson-exact .topbar,
+  .lesson-exact .backs {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lesson-exact .hstats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .lesson-exact .hstats div {
+    min-width: 0;
+    padding: 8px 4px;
+  }
+
+  .eq-math-chip .katex,
+  .katex {
+    white-space: nowrap;
+  }
+
+  .exams-exact {
+    max-width: 100%;
+    padding-inline: 12px;
+    box-sizing: border-box;
+  }
+
+  .exams-exact .sim-top,
+  .exams-exact .sim-body,
+  .exams-exact .row {
+    min-width: 0;
+  }
+
+  .exams-exact .subs,
+  .exams-exact .egrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
