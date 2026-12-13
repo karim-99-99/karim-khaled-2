@@ -13,7 +13,14 @@ import "./styles/page-shell.css";
 import "./styles/tablet-responsive.css";
 
 function Root() {
-  useEffect(() => startApiKeepAlive(), []);
+  useEffect(() => {
+    try {
+      window.history.scrollRestoration = "manual";
+    } catch {
+      /* ignore */
+    }
+    return startApiKeepAlive();
+  }, []);
   return (
     <BrowserRouter>
       <ScrollToTop />
