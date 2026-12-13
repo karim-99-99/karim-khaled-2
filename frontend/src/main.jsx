@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { startApiKeepAlive } from "./api/client";
+import ScrollToTop from "./components/ScrollToTop";
 import Seo from "./seo/Seo";
 import App from "./App";
 import "./theme/subject-colors.css";
@@ -15,6 +16,7 @@ function Root() {
   useEffect(() => startApiKeepAlive(), []);
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Seo />
       <AuthProvider>
         <App />
