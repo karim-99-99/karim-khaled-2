@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import client from "../api/client";
+import { postAuthPath } from "../auth/postAuth";
 import { useAuth } from "../auth/AuthContext";
 
 /** Shared across StrictMode remounts so we don't abandon an in-flight login. */
@@ -30,7 +31,7 @@ export default function TelegramCallback() {
       });
       if (!alive) return;
       setMessage("تم تسجيل الدخول بنجاح");
-      navigate("/", { replace: true });
+      navigate(postAuthPath(tokens.user), { replace: true });
     }
 
     async function exchange(code, state) {
@@ -63,7 +64,13 @@ export default function TelegramCallback() {
       } catch (err) {
         // Another mount may have succeeded meanwhile.
         if (localStorage.getItem("access")) {
-          if (alive) navigate("/", { replace: true });
+          let cached = null;
+          try {
+            cached = JSON.parse(localStorage.getItem("user") || "null");
+          } catch {
+            cached = null;
+          }
+          if (alive) navigate(postAuthPath(cached), { replace: true });
           return;
         }
         if (!alive) return;

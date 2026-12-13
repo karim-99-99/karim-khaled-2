@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import TrialActivateBanner from "../components/TrialActivateBanner";
 import client from "../api/client";
 import { resolveSubjectKey, subjectClass } from "../theme/subjects";
 import "../styles/daily-tasks.css";
@@ -142,6 +143,7 @@ export default function DailyTasks() {
   if (err) {
     return (
       <div className="dailyt">
+        <TrialActivateBanner />
         <div className="banner">{err}</div>
         <Link to="/">العودة للرئيسية</Link>
       </div>
@@ -170,6 +172,7 @@ export default function DailyTasks() {
 
   return (
     <div className={`dailyt ${subjectCls(primarySubject)}`}>
+      <TrialActivateBanner />
       <div className="crumb">
         <Link to="/">الرئيسية</Link> › <b>المهام اليومية</b>
       </div>

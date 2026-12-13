@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+import TrialActivateBanner from "../components/TrialActivateBanner";
 import client from "../api/client";
 import { resolveSubjectKey } from "../theme/subjects";
 import { joinLiveSession } from "../utils/joinLiveSession";
@@ -112,6 +113,7 @@ export default function Schedule() {
 
   return (
     <div>
+      <TrialActivateBanner />
       <div
         style={{
           display: "flex",

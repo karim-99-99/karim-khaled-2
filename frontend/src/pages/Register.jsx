@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import TelegramLoginButton from "../components/TelegramLoginButton";
+import { postAuthPath } from "../auth/postAuth";
 import { BUSINESS, telegramHref } from "../legal/business";
 import "../styles/auth-exact.css";
 
@@ -81,8 +82,9 @@ export default function Register() {
         email: form.email,
         password: form.password,
       };
-      await register(payload);
-      setRegistered(true);
+      const user = await register(payload);
+      navigate(postAuthPath(user) || "/activate");
+      return;
     } catch (err) {
       if (err?.message === "ACCOUNT_CREATED_LOGIN_FAILED") {
         setErrors({
@@ -117,7 +119,7 @@ export default function Register() {
           <p className="auth-sub">
             سجّل الدخول ثم من صفحة الاشتراكات اضغط «تفعيل الأسبوع المجاني»، وبعدها أرسل رسالة لخدمة العملاء على تيليجرام.
           </p>
-          <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/login")}>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/activate")}>
             تسجيل الدخول ومتابعة الاشتراك
           </button>
           <a
@@ -142,7 +144,7 @@ export default function Register() {
 
         <TelegramLoginButton
           label="إنشاء حساب عبر تيليجرام"
-          onSuccess={() => navigate("/")}
+          onSuccess={(u) => navigate(postAuthPath(u) || "/activate")}
         />
 
         <div className="auth-or">

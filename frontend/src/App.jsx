@@ -6,6 +6,7 @@ import { RequireAuth, RequireGold, RequireRole } from "./components/Guards";
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
+const ActivateTrial = lazy(() => import("./pages/ActivateTrial"));
 const Courses = lazy(() => import("./pages/Courses"));
 const SubjectHub = lazy(() => import("./pages/SubjectHub"));
 const Lessons = lazy(() => import("./pages/Lessons"));
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/activate" element={<RequireAuth><ActivateTrial /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
           <Route path="/auth/telegram/callback" element={<TelegramCallback />} />
 
