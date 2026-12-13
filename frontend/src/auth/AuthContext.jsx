@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import client, { ensureAccessToken } from "../api/client";
 
 const AuthContext = createContext(null);
@@ -59,31 +59,37 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  async function acceptTokens(data) {
+  const acceptTokens = useCallback(async (data) => {
     localStorage.setItem("access", data.access);
     localStorage.setItem("refresh", data.refresh);
     if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
     setUser(data.user);
     return data.user;
-  }
+  }, []);
 
-  async function login(email, password) {
-    const { data } = await client.post("/auth/login/", { email, password });
-    return acceptTokens(data);
-  }
+  const login = useCallback(
+    async (email, password) => {
+      const { data } = await client.post("/auth/login/", { email, password });
+      return acceptTokens(data);
+    },
+    [acceptTokens],
+  );
 
-  async function register(payload) {
-    await client.post("/auth/register/", payload);
-    try {
-      return await login(payload.email, payload.password);
-    } catch (err) {
-      const e = new Error("ACCOUNT_CREATED_LOGIN_FAILED");
-      e.cause = err;
-      throw e;
-    }
-  }
+  const register = useCallback(
+    async (payload) => {
+      await client.post("/auth/register/", payload);
+      try {
+        return await login(payload.email, payload.password);
+      } catch (err) {
+        const e = new Error("ACCOUNT_CREATED_LOGIN_FAILED");
+        e.cause = err;
+        throw e;
+      }
+    },
+    [login],
+  );
 
-  function logout() {
+  const logout = useCallback(() => {
     localStorage.removeItem("access");
     localStorage.removeItem("refresh");
     localStorage.removeItem("user");
@@ -96,19 +102,22 @@ export function AuthProvider({ children }) {
       /* ignore */
     }
     setUser(null);
-  }
+  }, []);
 
-  async function refreshUser() {
+  const refreshUser = useCallback(async () => {
     const res = await client.get("/auth/me/");
     setUser(res.data);
     localStorage.setItem("user", JSON.stringify(res.data));
     return res.data;
-  }
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, loading, login, register, logout, refreshUser, acceptTokens }),
+    [user, loading, login, register, logout, refreshUser, acceptTokens],
+  );
 
   return (
-    <AuthContext.Provider
-      value={{ user, loading, login, register, logout, refreshUser, acceptTokens }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
