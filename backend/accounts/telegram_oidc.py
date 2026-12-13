@@ -72,6 +72,32 @@ def _origin_from_redirect(redirect_uri: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def _preflight_telegram_auth_url(url: str) -> None:
+    """
+    Telegram returns plain text "redirect_uri required" when the callback URL
+    is missing from BotFather → Login Widget → Allowed / Redirect URIs.
+    Catch that before sending the user to a blank oauth.telegram.org page.
+    """
+    try:
+        req = Request(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; MaramAuthPreflight/1.0)",
+                "Accept": "text/html,application/xhtml+xml,text/plain",
+            },
+            method="GET",
+        )
+        with urlopen(req, timeout=6) as resp:
+            body = resp.read(512).decode("utf-8", "replace").strip().lower()
+    except Exception:
+        # Network blip / Telegram down: do not block login.
+        return
+    if "redirect_uri required" in body:
+        raise ValueError("REDIRECT_URI_NOT_REGISTERED")
+    if body in {"bot_id required", "origin required", "deprecated"}:
+        raise ValueError("REDIRECT_URI_NOT_REGISTERED")
+
+
 def start_telegram_oauth(redirect_uri: str) -> dict:
     if not telegram_configured():
         raise ValueError("TELEGRAM_NOT_CONFIGURED")
@@ -94,7 +120,6 @@ def start_telegram_oauth(redirect_uri: str) -> dict:
     code_verifier = secrets.token_urlsafe(64)
     code_challenge = _b64url_sha256(code_verifier)
     state = secrets.token_urlsafe(24)
-    origin = _origin_from_redirect(redirect_uri)
 
     TelegramOAuthState.objects.create(
         state=state,
@@ -103,6 +128,8 @@ def start_telegram_oauth(redirect_uri: str) -> dict:
         expires_at=timezone.now() + timedelta(minutes=30),
     )
 
+    # Clean OIDC only. Passing bot_id/origin makes Telegram fall back to the
+    # legacy Login Widget and ignore redirect_uri (shows "redirect_uri required").
     params = {
         "client_id": telegram_client_id(),
         "redirect_uri": redirect_uri,
@@ -112,16 +139,16 @@ def start_telegram_oauth(redirect_uri: str) -> dict:
         "code_challenge": code_challenge,
         "code_challenge_method": "S256",
     }
-    # oauth.telegram.org still validates bot_id even for the OIDC query.
-    bot_id = telegram_bot_id() or telegram_client_id()
-    if bot_id:
-        params["bot_id"] = bot_id
-    if origin:
-        params["origin"] = origin
+    url = f"{TELEGRAM_AUTH}?{urlencode(params)}"
+    host = (urlsplit(redirect_uri).hostname or "").lower()
+    # BotFather rejects localhost; skip preflight so local/dev still opens Telegram.
+    if host not in {"localhost", "127.0.0.1", "0.0.0.0"}:
+        _preflight_telegram_auth_url(url)
     return {
         "success": True,
-        "url": f"{TELEGRAM_AUTH}?{urlencode(params)}",
+        "url": url,
         "state": state,
+        "redirect_uri": redirect_uri,
     }
 
 

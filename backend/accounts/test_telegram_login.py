@@ -56,14 +56,14 @@ class TelegramStartTests(TestCase):
     def setUp(self):
         self.client = APIClient()
 
-    def test_start_includes_origin_and_pkce(self):
+    def test_start_includes_oidc_pkce_without_widget_params(self):
         data = start_telegram_oauth("http://localhost:5173/auth/telegram/callback")
         self.assertTrue(data["success"])
         parsed = urlparse(data["url"])
         self.assertEqual(parsed.netloc, "oauth.telegram.org")
         qs = parse_qs(parsed.query)
-        self.assertEqual(qs["origin"], ["http://localhost:5173"])
-        self.assertEqual(qs["bot_id"], ["123456789"])
+        self.assertNotIn("origin", qs)
+        self.assertNotIn("bot_id", qs)
         self.assertEqual(qs["client_id"], ["123456789"])
         self.assertEqual(qs["redirect_uri"], ["http://localhost:5173/auth/telegram/callback"])
         self.assertEqual(qs["code_challenge_method"], ["S256"])
@@ -75,7 +75,8 @@ class TelegramStartTests(TestCase):
             start_telegram_oauth("https://evil.example/callback")
         self.assertEqual(str(ctx.exception), "INVALID_REDIRECT_URI")
 
-    def test_start_endpoint(self):
+    @patch("accounts.telegram_oidc._preflight_telegram_auth_url")
+    def test_start_endpoint(self, _preflight):
         res = self.client.post(
             "/api/auth/telegram/start/",
             {"redirect_uri": "https://maramedu.com/auth/telegram/callback"},
@@ -83,6 +84,18 @@ class TelegramStartTests(TestCase):
         )
         self.assertEqual(res.status_code, 200, res.data)
         self.assertTrue(res.data["url"].startswith("https://oauth.telegram.org/auth?"))
+        _preflight.assert_called_once()
+
+    @patch("accounts.telegram_oidc._preflight_telegram_auth_url")
+    def test_start_endpoint_surfaces_unregistered_redirect(self, preflight):
+        preflight.side_effect = ValueError("REDIRECT_URI_NOT_REGISTERED")
+        res = self.client.post(
+            "/api/auth/telegram/start/",
+            {"redirect_uri": "https://maramedu.com/auth/telegram/callback"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400, res.data)
+        self.assertIn("BotFather", res.data["error"])
 
 
 @override_settings(**TG_SETTINGS)

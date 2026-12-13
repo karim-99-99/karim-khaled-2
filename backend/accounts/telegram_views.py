@@ -15,6 +15,11 @@ def _error_message(code: str) -> str:
     messages = {
         "TELEGRAM_NOT_CONFIGURED": "تسجيل تيليجرام غير مفعّل على السيرفر",
         "INVALID_REDIRECT_URI": "رابط العودة غير مسموح",
+        "REDIRECT_URI_NOT_REGISTERED": (
+            "رابط العودة غير مسجّل عند تيليجرام. من @BotFather → البوت → Login Widget "
+            "أضف بالضبط: https://www.maramedu.com/auth/telegram/callback "
+            "وhttps://maramedu.com/auth/telegram/callback ثم فعّل OpenID Connect."
+        ),
         "INVALID_STATE": "انتهت صلاحية تسجيل تيليجرام — أعد المحاولة",
         "ACCOUNT_DISABLED": "تم إيقاف حسابك، برجاء التواصل مع الإدارة.",
         "INVALID_WIDGET": "بيانات تيليجرام غير مكتملة",
