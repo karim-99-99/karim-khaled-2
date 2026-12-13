@@ -15,9 +15,9 @@ export const BUSINESS = {
   website: "https://maramedu.com",
   supportEmail: "Maramedu@icloud.com",
   supportEmailAlt: "Keemkh59@icloud.com",
-  supportPhone: "+20 15 0568 8548",
-  supportWhatsapp: "+20 15 0568 8548",
-  supportTelegram: "+20 15 0568 8548",
+  supportPhone: "",
+  supportWhatsapp: "",
+  supportTelegram: "@MARAMEDU0",
   supportHours: "يومياً من ١٠ صباحاً حتى ١٠ مساءً (بتوقيت السعودية)",
   supportHoursEn: "daily, 10:00–22:00 Saudi time (Asia/Riyadh)",
   responseTime: "خلال يوم عمل واحد",
@@ -45,11 +45,11 @@ export const BUSINESS = {
   paymentProcessor: "Stripe",
   lastUpdated: "٣ ديسمبر ٢٠٢٦",
   social: {
-    whatsapp: "https://wa.me/201505688548",
-    instagram: "#",
+    whatsapp: "https://t.me/MARAMEDU0",
+    instagram: "https://www.instagram.com/maramedu0",
     tiktok: "https://www.tiktok.com/@maramedu0",
-    telegram: "https://t.me/+201505688548",
-    x: "#",
+    telegram: "https://t.me/MARAMEDU0",
+    x: "https://x.com/maramedu0",
   },
 };
 

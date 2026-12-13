@@ -5,6 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from core.models import MarketingConfig
 from groups.models import StudyGroup
 
 # Brief: max 10 students per group
@@ -15,9 +16,21 @@ GROUP_CAPACITY = 10
 @permission_classes([AllowAny])
 def landing_stats(request):
     """
-    Remaining seats in the next open group (oldest group that still has room).
+    Remaining seats: admin marketing number (0–10) when set, else next group.
     seats_left = 0 → landing shows waitlist copy.
     """
+    marketing = MarketingConfig.load()
+    if marketing is not None:
+        left = max(0, min(10, int(marketing.seats_left or 0)))
+        return Response(
+            {
+                "group_id": None,
+                "group_name": "",
+                "seats_left": left,
+                "capacity": GROUP_CAPACITY,
+                "full": left <= 0,
+            }
+        )
     rows = (
         StudyGroup.objects.annotate(n=Count("student_links", distinct=True))
         .order_by("created_at", "id")

@@ -79,6 +79,7 @@ from catalog.views import (
 from core.views import (
     health,
     home_free_content,
+    marketing_seats,
     next_session,
     teacher_assignments,
     teacher_student_analytics,
@@ -138,6 +139,7 @@ api_patterns = [
     # Public / video
     path("health/", health),
     path("public/landing-stats/", landing_stats),
+    path("admin/marketing-seats/", marketing_seats),
     path("home/free-content/", home_free_content),
     path("home/next-session/", next_session),
     path("home/time-rules/", time_rules_snapshot),

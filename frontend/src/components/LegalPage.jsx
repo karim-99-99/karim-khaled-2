@@ -62,12 +62,14 @@ export function ContactBlock() {
           </>
         )}
       </li>
+      {BUSINESS.supportPhone ? (
       <li>
         <strong>الهاتف / واتساب:</strong>{" "}
         <a href={`tel:${BUSINESS.supportPhone.replace(/\s+/g, "")}`} dir="ltr">
           {BUSINESS.supportPhone}
         </a>
       </li>
+      ) : null}
       <li>
         <strong>تيليجرام خدمة العملاء:</strong>{" "}
         <a href={BUSINESS.social.telegram} target="_blank" rel="noreferrer" dir="ltr">

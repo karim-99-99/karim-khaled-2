@@ -11,6 +11,12 @@ body {
   max-width: 100%;
 }
 
+.tabbar,
+.nav-user,
+.nav-logout {
+  display: none;
+}
+
 /* Touch targets */
 .nav-burger,
 .btn,
@@ -152,6 +158,31 @@ body {
   .nav-scrim {
     display: block;
     z-index: 26;
+  }
+
+  .app-shell.menu-open .app-header {
+    z-index: 27;
+  }
+
+  .nav-user {
+    display: block;
+    padding: 8px 14px 14px;
+    border-bottom: 1px solid #eef2f7;
+    margin-bottom: 8px;
+  }
+
+  .nav-logout {
+    display: block;
+    width: 100%;
+    text-align: start;
+    border: 0;
+    background: transparent;
+    color: #b42318;
+    font-weight: 800;
+    padding: 12px 14px;
+    min-height: 44px;
+    cursor: pointer;
+    font-family: inherit;
   }
 
   /* Subject page: logo above, path cards below on tablet portrait widths */
@@ -450,5 +481,50 @@ body {
   .exam-qnav .btn {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  .header-actions .btn-ghost,
+  .header-actions .header-login {
+    display: none;
+  }
+
+  .tabbar {
+    display: flex;
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 30;
+    background: #fff;
+    border-top: 1px solid #e6ebf2;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-around;
+  }
+
+  .tabbar a {
+    flex: 1;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #64748b;
+    padding: 8px 2px;
+    text-decoration: none;
+  }
+
+  .tabbar a.active {
+    color: #156eb0;
+  }
+
+  .app-shell:has(.tabbar) main {
+    padding-bottom: 72px;
+  }
+
+  .app-shell.exam-chrome-off .app-header,
+  .app-shell.exam-chrome-off .site-footer,
+  .app-shell.exam-chrome-off .tabbar {
+    display: none;
+  }
+
+  .site-footer__col:nth-child(n + 3) {
+    display: none;
   }
 }

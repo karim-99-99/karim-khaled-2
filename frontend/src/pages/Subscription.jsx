@@ -9,10 +9,10 @@ import { PLAN_FEATURES, fetchPlans, formatPriceText } from "../utils/plans";
 const DEFAULT_TRIAL_TG_TEXT = "الرجاء تفعيل الاشتراك المجاني";
 
 const METHODS = [
-  { id: "card", label: "بطاقة بنكية" },
-  { id: "vodafone_cash", label: "فودافون كاش" },
+  { id: "card", label: "بطاقة بنكية (مدى / فيزا / ماستركارد)" },
   { id: "wallet", label: "محفظة إلكترونية" },
 ];
+const PLAN_AR = { gold: "الذهبية", silver: "الفضية", monthly: "شهرية", quarterly: "فصلية", yearly: "سنوية" };
 
 const STATUS_AR = {
   scheduled: "مجدول",
@@ -154,7 +154,7 @@ export default function Subscription() {
     <div>
       <h1 style={{ fontSize: 32, marginBottom: 24 }}>اشتراكي</h1>
 
-      {(canRequestTrial || trialRequested || trialStep) && !billing?.trial_active ? (
+      {(canRequestTrial || trialRequested || trialStep) && !billing?.trial_active && !state?.active ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--primary)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>الأسبوع المجاني</h2>
 
@@ -206,7 +206,7 @@ export default function Subscription() {
       {state?.active && (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>الاشتراك نشط</h2>
-          <p style={{ color: "var(--text-muted)" }}>الباقة: {state.subscription.plan}</p>
+          <p style={{ color: "var(--text-muted)" }}>الباقة: {PLAN_AR[state.subscription.plan] || state.subscription.plan}</p>
           <p style={{ color: "var(--text-muted)" }}>ينتهي في: {state.subscription.end_date}</p>
           <p style={{ fontWeight: 700, color: "var(--primary)", marginTop: 8 }}>
             متبقي: {state.subscription.days_remaining} يوم
@@ -421,7 +421,11 @@ export default function Subscription() {
                     <span>المبلغ المستحق الآن</span>
                     <strong>
                       <Price
-                        amount={plan === "gold" && payMode === "full" ? selected.price : selected.price}
+                        amount={
+                          plan === "gold" && payMode === "installments"
+                            ? selected.installment_amount || 330
+                            : selected.price
+                        }
                         currency={selected.currency}
                       />
                     </strong>
@@ -466,7 +470,9 @@ export default function Subscription() {
                 {busy
                   ? "…"
                   : selected
-                    ? plan === "gold" && payMode === "full"
+                    ? plan === "gold" && payMode === "installments"
+                      ? `ادفع ${formatPriceText(selected.installment_amount || 330, selected.currency)} للقسط`
+                      : plan === "gold" && payMode === "full"
                       ? `ادفع ${formatPriceText(selected.price, selected.currency)} كاملًا`
                       : `ادفع ${formatPriceText(selected.price, selected.currency)} واشترك`
                     : "إتمام الدفع والاشتراك"}

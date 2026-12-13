@@ -41,11 +41,19 @@ export default function SiteFooter() {
                 {BUSINESS.supportEmail}
               </a>
             </li>
+            {BUSINESS.supportPhone ? (
             <li>
               <a href={`tel:${BUSINESS.supportPhone.replace(/\s+/g, "")}`} dir="ltr">
                 {BUSINESS.supportPhone}
               </a>
             </li>
+            ) : (
+            <li>
+              <a href={BUSINESS.social.telegram} target="_blank" rel="noreferrer">
+                تيليجرام الدعم الفني
+              </a>
+            </li>
+            )}
             <li>{BUSINESS.address}</li>
             <li>{BUSINESS.supportHours}</li>
           </ul>

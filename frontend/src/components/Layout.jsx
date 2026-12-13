@@ -225,8 +225,11 @@ export default function Layout() {
     navigate("/login");
   }
 
+  const hideChrome = isExamSurface(location.pathname);
+  const studentTabs = user?.role === "student";
+
   return (
-    <div className={`app-shell${menuOpen ? " menu-open" : ""}`}>
+    <div className={`app-shell${menuOpen ? " menu-open" : ""}${hideChrome ? " exam-chrome-off" : ""}`}>
       <header className="app-header">
         <NavLink
           to="/"
@@ -246,6 +249,11 @@ export default function Layout() {
           />
         </NavLink>
         <nav className={`nav${menuOpen ? " is-open" : ""}`}>
+          {user ? (
+            <div className="nav-user">
+              <strong>{user.full_name}</strong>
+            </div>
+          ) : null}
           {user?.role === "teacher" ? (
             <>
               <NavLink to="/teacher" end onClick={() => setMenuOpen(false)}>
@@ -266,6 +274,10 @@ export default function Layout() {
               <NavLink to={manageSubjectPath} onClick={() => setMenuOpen(false)}>
                 إدارة المادة
               </NavLink>
+              <NavLink to="/profile" onClick={() => setMenuOpen(false)}>حسابي</NavLink>
+              <button type="button" className="nav-logout" onClick={handleLogout}>
+                تسجيل الخروج
+              </button>
             </>
           ) : (
             <>
@@ -290,6 +302,14 @@ export default function Layout() {
               {user?.role === "admin" && (
                 <NavLink to="/admin" onClick={() => setMenuOpen(false)}>لوحة المدير</NavLink>
               )}
+              {user ? (
+                <>
+                  <NavLink to="/profile" onClick={() => setMenuOpen(false)}>حسابي</NavLink>
+                  <button type="button" className="nav-logout" onClick={handleLogout}>
+                    تسجيل الخروج
+                  </button>
+                </>
+              ) : null}
             </>
           )}
         </nav>
@@ -354,6 +374,15 @@ export default function Layout() {
         <Outlet />
       </main>
       <SiteFooter />
+      {studentTabs && !hideChrome ? (
+        <nav className="tabbar" aria-label="التنقل السفلي">
+          <NavLink to="/" end>الرئيسية</NavLink>
+          <NavLink to="/daily-tasks">المهام</NavLink>
+          <NavLink to="/courses">الدورات</NavLink>
+          <NavLink to="/tests">الاختبارات</NavLink>
+          <NavLink to="/profile">حسابي</NavLink>
+        </nav>
+      ) : null}
     </div>
   );
 }
