@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { telegramCompleteBody } from "../auth/telegramCallback";
+
+const openerInflight = new Map();
 
 function prefersFullPageOAuth() {
   if (typeof window === "undefined") return false;
@@ -10,6 +13,10 @@ function prefersFullPageOAuth() {
   const coarse = window.matchMedia?.("(pointer: coarse)")?.matches;
   const narrow = window.matchMedia?.("(max-width: 900px)")?.matches;
   return mobileUA || Boolean(coarse && narrow);
+}
+
+function payloadKey(payload) {
+  return payload?.state || payload?.tg_auth_result || "widget";
 }
 
 /**
@@ -22,6 +29,10 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const popupRef = useRef(null);
+  const acceptTokensRef = useRef(acceptTokens);
+  const onSuccessRef = useRef(onSuccess);
+  acceptTokensRef.current = acceptTokens;
+  onSuccessRef.current = onSuccess;
 
   useEffect(() => {
     client
@@ -31,34 +42,67 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
   }, []);
 
   useEffect(() => {
+    function reply(source, message) {
+      try {
+        source?.postMessage(message, window.location.origin);
+      } catch {
+        /* opener may already be gone */
+      }
+    }
+
     function onMessage(event) {
       if (event.origin !== window.location.origin) return;
       const data = event.data || {};
       if (data.type === "TELEGRAM_LOGIN_SUCCESS") {
-        const { code, state } = data.payload || {};
-        if (!code || !state) {
+        const payload = data.payload || {};
+        const key = payloadKey(payload);
+        const hasLogin = Boolean(
+          (payload.code && payload.state) || payload.widget || payload.tg_auth_result,
+        );
+        if (!hasLogin) {
           setError("بيانات تيليجرام غير مكتملة");
           setBusy(false);
+          reply(event.source, {
+            type: "TELEGRAM_LOGIN_DONE",
+            ok: false,
+            state: payload.state,
+          });
           return;
         }
-        (async () => {
-          try {
-            const { data: tokens } = await client.post("/auth/telegram/complete/", {
-              code,
-              state,
-            });
-            await acceptTokens({
-              access: tokens.access || tokens.access_token,
-              refresh: tokens.refresh,
-              user: tokens.user,
-            });
-            onSuccess?.(tokens.user);
-          } catch (err) {
-            setError(err.response?.data?.detail || "فشل تسجيل تيليجرام");
-          } finally {
-            setBusy(false);
-          }
-        })();
+        reply(event.source, { type: "TELEGRAM_LOGIN_ACK", state: payload.state });
+        if (openerInflight.has(key)) return;
+        openerInflight.set(
+          key,
+          (async () => {
+            try {
+              const { data: tokens } = await client.post(
+                "/auth/telegram/complete/",
+                telegramCompleteBody(payload),
+              );
+              await acceptTokensRef.current({
+                access: tokens.access || tokens.access_token,
+                refresh: tokens.refresh,
+                user: tokens.user,
+              });
+              reply(event.source, {
+                type: "TELEGRAM_LOGIN_DONE",
+                ok: true,
+                state: payload.state,
+              });
+              onSuccessRef.current?.(tokens.user);
+            } catch (err) {
+              reply(event.source, {
+                type: "TELEGRAM_LOGIN_DONE",
+                ok: false,
+                state: payload.state,
+              });
+              setError(err.response?.data?.detail || "فشل تسجيل تيليجرام");
+            } finally {
+              openerInflight.delete(key);
+              setBusy(false);
+            }
+          })(),
+        );
       } else if (data.type === "TELEGRAM_LOGIN_ERROR") {
         setError(data.error || "تم إلغاء تسجيل تيليجرام");
         setBusy(false);
@@ -66,7 +110,7 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [acceptTokens, onSuccess]);
+  }, []);
 
   async function start() {
     setError("");
@@ -97,7 +141,7 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
       const popup = window.open(
         oauthUrl,
         "TelegramOAuth",
-        `width=${w},height=${h},top=${top},left=${left},toolbar=no,menubar=no,scrollbars=yes,resizable=yes`
+        `width=${w},height=${h},top=${top},left=${left},toolbar=no,menubar=no,scrollbars=yes,resizable=yes`,
       );
       popupRef.current = popup;
 

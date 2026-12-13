@@ -5,9 +5,37 @@ from rest_framework.response import Response
 
 from .telegram_oidc import (
     complete_telegram_login,
+    complete_telegram_widget,
     start_telegram_oauth,
     telegram_configured,
 )
+
+
+def _error_message(code: str) -> str:
+    messages = {
+        "TELEGRAM_NOT_CONFIGURED": "تسجيل تيليجرام غير مفعّل على السيرفر",
+        "INVALID_REDIRECT_URI": "رابط العودة غير مسموح",
+        "REDIRECT_URI_NOT_REGISTERED": (
+            "رابط العودة غير مسجّل عند تيليجرام. من @BotFather → البوت → Login Widget "
+            "أضف بالضبط: https://www.maramedu.com/auth/telegram/callback "
+            "وhttps://maramedu.com/auth/telegram/callback ثم فعّل OpenID Connect."
+        ),
+        "INVALID_STATE": "انتهت صلاحية تسجيل تيليجرام — أعد المحاولة",
+        "ACCOUNT_DISABLED": "تم إيقاف حسابك، برجاء التواصل مع الإدارة.",
+        "INVALID_WIDGET": "بيانات تيليجرام غير مكتملة",
+        "INVALID_WIDGET_HASH": "تعذّر التحقق من بيانات تيليجرام",
+        "WIDGET_EXPIRED": "انتهت صلاحية تسجيل تيليجرام — أعد المحاولة",
+        "MISSING_WIDGET": "بيانات تيليجرام غير مكتملة",
+        "MISSING_USER_ID": "تعذّر قراءة حساب تيليجرام",
+        "MISSING_ID_TOKEN": "تعذّر إكمال تسجيل تيليجرام",
+    }
+    if code in messages:
+        return messages[code]
+    if code.startswith("TOKEN_EXCHANGE_FAILED"):
+        return "فشل التحقق من تيليجرام — أعد المحاولة"
+    if code.startswith("ALREADY_CONSUMED:"):
+        return "تم تسجيل الدخول بالفعل"
+    return "فشل تسجيل تيليجرام"
 
 
 @api_view(["GET"])
@@ -38,12 +66,8 @@ def telegram_start(request):
         data = start_telegram_oauth(redirect_uri)
     except ValueError as exc:
         code = str(exc)
-        messages = {
-            "TELEGRAM_NOT_CONFIGURED": "تسجيل تيليجرام غير مفعّل على السيرفر",
-            "INVALID_REDIRECT_URI": "رابط العودة غير مسموح",
-        }
         return Response(
-            {"success": False, "error": messages.get(code, code)},
+            {"success": False, "error": _error_message(code)},
             status=status.HTTP_400_BAD_REQUEST,
         )
     return Response(data)
@@ -53,29 +77,40 @@ def telegram_start(request):
 @permission_classes([permissions.AllowAny])
 def telegram_complete(request):
     """
-    Exchange OIDC code+state for app JWT (same role as hadafak /auth/telegram/callback).
+    Exchange OIDC code+state (or Login Widget fallback) for app JWT.
     """
     data = request.data if request.method == "POST" else request.GET
     code = (data.get("code") or "").strip()
     state = (data.get("state") or "").strip()
-    if not code or not state:
-        return Response(
-            {"detail": "بيانات تيليجرام غير مكتملة"},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    widget = data.get("widget") if isinstance(data.get("widget"), dict) else None
+    tg_auth_result = (
+        data.get("tg_auth_result") or data.get("tgAuthResult") or ""
+    )
+    if isinstance(tg_auth_result, str):
+        tg_auth_result = tg_auth_result.strip()
+    else:
+        tg_auth_result = ""
+
     try:
-        tokens = complete_telegram_login(code=code, state=state)
+        if code and state:
+            tokens = complete_telegram_login(code=code, state=state)
+        elif widget or tg_auth_result:
+            tokens = complete_telegram_widget(
+                widget=widget, tg_auth_result=tg_auth_result
+            )
+        else:
+            return Response(
+                {"detail": "بيانات تيليجرام غير مكتملة"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
     except ValueError as exc:
         msg = str(exc)
-        if msg == "ACCOUNT_DISABLED":
-            return Response(
-                {"detail": "تم إيقاف حسابك، برجاء التواصل مع الإدارة."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        return Response(
-            {"detail": f"فشل التحقق من تيليجرام ({exc})"},
-            status=status.HTTP_400_BAD_REQUEST,
+        http_status = (
+            status.HTTP_403_FORBIDDEN
+            if msg == "ACCOUNT_DISABLED"
+            else status.HTTP_400_BAD_REQUEST
         )
+        return Response({"detail": _error_message(msg)}, status=http_status)
     except Exception:
         return Response(
             {"detail": "فشل تسجيل تيليجرام"},

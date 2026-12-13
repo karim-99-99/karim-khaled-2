@@ -241,7 +241,8 @@ TELEGRAM_ALLOWED_REDIRECT_URIS = env_list(
     f"{SITE_URL}/auth/telegram/callback,"
     "https://www.maramedu.com/auth/telegram/callback,"
     "https://karim-khaled-2.vercel.app/auth/telegram/callback,"
-    "http://localhost:5173/auth/telegram/callback",
+    "http://localhost:5173/auth/telegram/callback,"
+    "http://127.0.0.1:5173/auth/telegram/callback",
 )
 
 # --- BigBlueButton (BiggerBlueButton or self-hosted). Secret never goes to the browser. ---
