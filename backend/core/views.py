@@ -7,7 +7,8 @@ from rest_framework.response import Response
 
 from catalog.models import Lesson, Subject
 from catalog.serializers import LessonListSerializer, SubjectSerializer, annotate_lesson_list
-from .models import VideoView
+from .models import MarketingConfig, VideoView
+from .permissions import IsAdmin
 from .services import signed_embed_url
 
 
@@ -348,3 +349,18 @@ def teacher_student_analytics(request, student_id):
             "exams": exam_rows,
         }
     )
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAdmin])
+def marketing_seats(request):
+    cfg = MarketingConfig.load()
+    if request.method == "PATCH":
+        raw = request.data.get("seats_left")
+        try:
+            cfg.seats_left = int(raw)
+        except (TypeError, ValueError):
+            return Response({"detail": "رقم من 0 إلى 10"}, status=status.HTTP_400_BAD_REQUEST)
+        cfg.save()
+        cfg.refresh_from_db()
+    return Response({"seats_left": cfg.seats_left, "capacity": 10})

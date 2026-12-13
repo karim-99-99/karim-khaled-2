@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { postAuthPath } from "../auth/postAuth";
 import { useAuth } from "../auth/AuthContext";
 import TelegramLoginButton from "../components/TelegramLoginButton";
 import "../styles/auth-exact.css";
@@ -14,7 +15,7 @@ export default function Login() {
 
   // Medium #38: already signed-in users go home.
   if (!loading && user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={postAuthPath(user)} replace />;
   }
 
   async function submit(e) {
@@ -22,8 +23,8 @@ export default function Login() {
     setError("");
     setBusy(true);
     try {
-      await login(email, password);
-      navigate("/");
+      const u = await login(email, password);
+      navigate(postAuthPath(u));
     } catch {
       setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
     } finally {
@@ -38,7 +39,7 @@ export default function Login() {
 
         <TelegramLoginButton
           label="المتابعة عبر تيليجرام"
-          onSuccess={() => navigate("/")}
+          onSuccess={(u) => navigate(postAuthPath(u))}
         />
 
         <div className="auth-or">

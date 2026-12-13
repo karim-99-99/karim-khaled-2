@@ -535,3 +535,26 @@
     padding: 10px 14px;
   }
 }
+
+@media (max-width: 699px) {
+  .results-page .rh .stats {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .results-page .rh .hstat {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 4px;
+  }
+
+  .results-page .rh .hstat b {
+    font-size: 18px;
+  }
+
+  .results-page .rh .hstat:nth-child(n + 4) {
+    display: none;
+  }
+}

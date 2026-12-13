@@ -61,3 +61,12 @@
  .foundation-exact .hero h1{font-size:28px}
  .foundation-exact .qn{margin-inline-start:0}
 }
+@media (max-width:699px){
+ .foundation-exact .ls{flex-wrap:wrap}
+ .foundation-exact .ls > a,
+ .foundation-exact .ls > b{
+  flex:1 1 100%;
+  min-width:0;
+  width:100%;
+ }
+}

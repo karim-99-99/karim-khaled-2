@@ -7,7 +7,7 @@ const SOCIAL = [
   { key: "tiktok", label: "تيك توك", href: BUSINESS.social.tiktok },
   { key: "telegram", label: "تيليجرام", href: BUSINESS.social.telegram },
   { key: "x", label: "X", href: BUSINESS.social.x },
-];
+].filter((s) => s.href && s.href !== "#");
 
 export default function SiteFooter() {
   const year = new Date().getFullYear();
@@ -41,11 +41,19 @@ export default function SiteFooter() {
                 {BUSINESS.supportEmail}
               </a>
             </li>
+            {BUSINESS.supportPhone ? (
             <li>
               <a href={`tel:${BUSINESS.supportPhone.replace(/\s+/g, "")}`} dir="ltr">
                 {BUSINESS.supportPhone}
               </a>
             </li>
+            ) : (
+            <li>
+              <a href={BUSINESS.social.telegram} target="_blank" rel="noreferrer">
+                تيليجرام الدعم الفني
+              </a>
+            </li>
+            )}
             <li>{BUSINESS.address}</li>
             <li>{BUSINESS.supportHours}</li>
           </ul>

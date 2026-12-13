@@ -15,9 +15,9 @@ export const BUSINESS = {
   website: "https://maramedu.com",
   supportEmail: "Maramedu@icloud.com",
   supportEmailAlt: "Keemkh59@icloud.com",
-  supportPhone: "+20 15 0568 8548",
-  supportWhatsapp: "+20 15 0568 8548",
-  supportTelegram: "+20 15 0568 8548",
+  supportPhone: "",
+  supportWhatsapp: "",
+  supportTelegram: "@MARAMEDU0",
   supportHours: "يومياً من ١٠ صباحاً حتى ١٠ مساءً (بتوقيت السعودية)",
   supportHoursEn: "daily, 10:00–22:00 Saudi time (Asia/Riyadh)",
   responseTime: "خلال يوم عمل واحد",
@@ -45,21 +45,22 @@ export const BUSINESS = {
   paymentProcessor: "Stripe",
   lastUpdated: "٣ ديسمبر ٢٠٢٦",
   social: {
-    whatsapp: "https://wa.me/201505688548",
-    instagram: "#",
+    // Public support is Telegram only — no phone/WhatsApp number shown to students or guests.
+    whatsapp: "",
+    instagram: "https://www.instagram.com/maramedu0",
     tiktok: "https://www.tiktok.com/@maramedu0",
-    telegram: "https://t.me/+201505688548",
-    x: "#",
+    telegram: "https://t.me/MARAMEDU0",
+    x: "https://x.com/maramedu0",
   },
 };
 
 export function whatsappHref(text = "") {
-  const base = BUSINESS.social.whatsapp;
+  const base = BUSINESS.social.whatsapp || BUSINESS.social.telegram;
   if (!text) return base;
   return `${base}?text=${encodeURIComponent(text)}`;
 }
 
-/** Opens Telegram chat with support (phone deep-link). Optional prefilled text. */
+/** Opens Telegram support chat (@MARAMEDU0). Optional prefilled text. */
 export function telegramHref(text = "") {
   const base = BUSINESS.social.telegram;
   if (!text) return base;

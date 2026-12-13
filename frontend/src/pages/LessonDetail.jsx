@@ -85,14 +85,25 @@ export default function LessonDetail() {
     }
   }, [searchParams]);
 
+  function scrollPanelIntoView() {
+    requestAnimationFrame(() => {
+      document.querySelector(".lesson-exact .mainc")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  }
+
   function selectSection(id) {
     setPanel({ type: "section", id });
     setSearchParams({ section: String(id) }, { replace: true });
+    scrollPanelIntoView();
   }
 
   function selectHw(id) {
     setPanel({ type: "hw", id });
     setSearchParams({ hw: String(id) }, { replace: true });
+    scrollPanelIntoView();
   }
 
   async function createSection() {

@@ -10,7 +10,6 @@ export const SITEMAP_LASTMOD = "2026-11-30";
 const ORG = {
   legalName: "Maram Education",
   email: "Maramedu@icloud.com",
-  telephone: "+201505688548",
 };
 
 export const FAQS = [
@@ -58,7 +57,7 @@ export const PUBLIC_PAGES = [
     changefreq: "monthly",
     priority: "0.7",
     title: "اتصل بنا | مرام التحصيلي",
-    description: "تواصل مع دعم مرام التحصيلي عبر البريد والواتساب. نرد خلال يوم عمل واحد.",
+    description: "تواصل مع دعم مرام التحصيلي عبر البريد وتيليجرام. نرد خلال يوم عمل واحد.",
   },
   {
     path: "/register",
@@ -180,8 +179,8 @@ export function jsonLdFor(seo) {
       logo: `${SITE_ORIGIN}/maram-real.png`,
       image: OG_IMAGE,
       email: ORG.email,
-      telephone: ORG.telephone,
-      address: { "@type": "PostalAddress", addressCountry: "EG" },
+      sameAs: ["https://t.me/MARAMEDU0"],
+      address: { "@type": "PostalAddress", addressCountry: "SA" },
       areaServed: "SA",
     },
     {
@@ -349,8 +348,8 @@ export function renderBootScript() {
         logo: data.origin + "/maram-real.png",
         image: data.image,
         email: data.org.email,
-        telephone: data.org.telephone,
-        address: { "@type": "PostalAddress", addressCountry: "EG" },
+        sameAs: ["https://t.me/MARAMEDU0"],
+        address: { "@type": "PostalAddress", addressCountry: "SA" },
         areaServed: "SA",
       },
       {

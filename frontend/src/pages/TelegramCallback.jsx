@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import client from "../api/client";
+import { postAuthPath } from "../auth/postAuth";
 import { useAuth } from "../auth/AuthContext";
 import {
   decodeTgAuthResult,
@@ -84,7 +85,7 @@ export default function TelegramCallback() {
       });
       if (!alive) return;
       setMessage("تم تسجيل الدخول بنجاح");
-      navigate("/", { replace: true });
+      navigate(postAuthPath(tokens.user), { replace: true });
     }
 
     async function exchange(payload) {
@@ -117,7 +118,13 @@ export default function TelegramCallback() {
         await applyTokens(tokens);
       } catch (err) {
         if (localStorage.getItem("access")) {
-          if (alive) navigate("/", { replace: true });
+          let cached = null;
+          try {
+            cached = JSON.parse(localStorage.getItem("user") || "null");
+          } catch {
+            cached = null;
+          }
+          if (alive) navigate(postAuthPath(cached), { replace: true });
           return;
         }
         if (!alive) return;

@@ -129,11 +129,56 @@ function TrialActivateFields({
   );
 }
 
+function MarketingSeatsCard() {
+  const [seats, setSeats] = useState(7);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    client
+      .get("/admin/marketing-seats/")
+      .then((res) => setSeats(Number(res.data.seats_left)))
+      .catch(() => {});
+  }, []);
+  async function save() {
+    setMsg("");
+    try {
+      const { data } = await client.patch("/admin/marketing-seats/", { seats_left: seats });
+      setSeats(Number(data.seats_left));
+      setMsg("تم حفظ عدد المقاعد");
+    } catch (e) {
+      setMsg(e.response?.data?.detail || "تعذّر الحفظ");
+    }
+  }
+  return (
+    <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+      <b>المقاعد المتبقية في صفحة الهبوط</b>
+      <p style={{ color: "var(--text-muted)", margin: "6px 0 10px", fontSize: 14 }}>
+        رقم تسويقي من 0 إلى 10 يظهر في «تبقى ن من 10».
+      </p>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          className="form-control"
+          type="number"
+          min={0}
+          max={10}
+          value={seats}
+          onChange={(e) => setSeats(e.target.value)}
+          style={{ width: 80 }}
+        />
+        <button type="button" className="btn btn-primary btn-sm" onClick={save}>
+          حفظ
+        </button>
+        {msg ? <span>{msg}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminPanel() {
   const [tab, setTab] = useState("accounts");
   return (
     <div>
       <h1 style={{ fontSize: 28, marginBottom: 20 }}>لوحة المدير</h1>
+      <MarketingSeatsCard />
       <div className="filter-row">
         {[
           ["accounts", "كل الحسابات"],

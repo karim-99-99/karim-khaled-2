@@ -424,3 +424,18 @@
     font-size: 28px;
   }
 }
+@media (max-width: 699px) {
+  .dailyt {
+    padding: 14px 12px 40px;
+  }
+  .dailyt .week {
+    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .dailyt .bar {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+}

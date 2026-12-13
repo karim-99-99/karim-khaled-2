@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import TrialActivateBanner from "../components/TrialActivateBanner";
 import { canAccess, FEATURE, isSilverStudent } from "../auth/planAccess";
 import { canEditSubject } from "../auth/teacherScope";
 import { getSubjectTheme, resolveSubjectKey, subjectClass } from "../theme/subjects";
@@ -84,6 +85,7 @@ export default function SubjectHub() {
 
   return (
     <div className={`subject-exact ${subjectClass(key)}`}>
+      <TrialActivateBanner />
       <div className="top">
         <div className="crumb">
           دورات &gt; <b>{subject?.name || "…"}</b>

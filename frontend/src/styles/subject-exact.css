@@ -79,4 +79,10 @@
 @media (max-width:640px){
   .subject-exact h1{font-size:28px}
 }
+@media (max-width:699px){
+  .subject-exact .split{grid-template-columns:1fr;gap:14px}
+  .subject-exact .split .hero{min-height:0}
+  .subject-exact .exams{flex-direction:column;align-items:stretch;gap:12px;padding:16px}
+  .subject-exact .exams a{width:100%;justify-content:center;white-space:normal}
+}
 

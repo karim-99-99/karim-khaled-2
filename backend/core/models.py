@@ -17,6 +17,22 @@ class VideoView(models.Model):
         ordering = ["-viewed_at"]
 
 
+class MarketingConfig(models.Model):
+    """Singleton: marketing remaining seats shown on landing (0–10)."""
+
+    seats_left = models.PositiveSmallIntegerField(default=7)
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        self.seats_left = max(0, min(10, int(self.seats_left or 0)))
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1, defaults={"seats_left": 7})
+        return obj
+
+
 class AdminAuditLog(models.Model):
     """Records sensitive admin actions (activations, bans, extensions)."""
 

@@ -61,10 +61,14 @@ export default function ResultReview() {
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState("all");
   const [openVideo, setOpenVideo] = useState(null);
+  const [shown, setShown] = useState(10);
 
   useEffect(() => {
     const q = filter === "wrong" ? "?filter=wrong" : "";
-    client.get(`/exams/${examId}/review/${q}`).then((res) => setData(res.data));
+    client.get(`/exams/${examId}/review/${q}`).then((res) => {
+      setData(res.data);
+      setShown(10);
+    });
   }, [examId, filter]);
 
   useEffect(() => {
@@ -189,7 +193,7 @@ export default function ResultReview() {
         </span>
       </div>
 
-      {answers.map((a) => {
+      {answers.slice(0, shown).map((a) => {
         const unansweredRow = a.skipped || !a.selected_answer;
         const statusColor = unansweredRow
           ? "var(--text-muted)"
@@ -283,6 +287,16 @@ export default function ResultReview() {
           </div>
         );
       })}
+      {shown < answers.length ? (
+        <button
+          type="button"
+          className="btn btn-ghost"
+          style={{ width: "100%", marginTop: 8 }}
+          onClick={() => setShown((n) => n + 10)}
+        >
+          عرض 10 أسئلة كمان
+        </button>
+      ) : null}
     </div>
   );
 }

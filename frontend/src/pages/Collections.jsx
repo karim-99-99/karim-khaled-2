@@ -390,7 +390,7 @@ export default function Collections() {
                     ) : locked ? (
                       <b>{l.title}</b>
                     ) : (
-                      <Link to={lessonHref} style={{ flex: 1 }}>
+                      <Link to={lessonHref} className="ls-title">
                         <b>{l.title}</b>
                       </Link>
                     )}
@@ -461,7 +461,7 @@ export default function Collections() {
                           </>
                         ) : (
                           <>
-                            {locked ? <b>{s.title}</b> : <Link to={subHref} style={{ flex: 1 }}><b>{s.title}</b></Link>}
+                            {locked ? <b>{s.title}</b> : <Link to={subHref} className="ls-title"><b>{s.title}</b></Link>}
                             <span className="qc">
                               {typeof s.question_count === "number" ? `${s.question_count} سؤال` : "درس فرعي"}
                             </span>

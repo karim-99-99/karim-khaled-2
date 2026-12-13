@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { startApiKeepAlive } from "./api/client";
+import ScrollToTop from "./components/ScrollToTop";
 import Seo from "./seo/Seo";
 import App from "./App";
 import "./theme/subject-colors.css";
@@ -12,9 +13,17 @@ import "./styles/page-shell.css";
 import "./styles/tablet-responsive.css";
 
 function Root() {
-  useEffect(() => startApiKeepAlive(), []);
+  useEffect(() => {
+    try {
+      window.history.scrollRestoration = "manual";
+    } catch {
+      /* ignore */
+    }
+    return startApiKeepAlive();
+  }, []);
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Seo />
       <AuthProvider>
         <App />

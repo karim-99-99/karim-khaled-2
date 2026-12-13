@@ -34,9 +34,8 @@ export default function Pricing() {
             <li><span className="ck">✓</span>تجميعات الأسئلة مع الحلول والشرح</li>
             <li><span className="ck">✓</span>اختبارات المحاكاة وتقارير النتائج</li>
             <li><span className="ck">✓</span>متابعة مستواك أولاً بأول</li>
-            <li className="hl"><span className="ck">✓</span>دورة المراجعة النهائية<em>جديد</em></li>
           </ul>
-          <Link className="btn" to={ctaTo}>اشترك الآن</Link>
+          <span className="btn" style={{ cursor: "not-allowed", opacity: 0.7 }}>قريباً</span>
         </div>
 
         <div className="card gold">
@@ -54,12 +53,6 @@ export default function Pricing() {
           </div>
           <div className="inst">
             💳 أو قسّطها على <b>3 دفعات</b> × <b>330 ريال</b>
-          </div>
-          <div className="per" style={{ marginTop: 8 }}>
-            القسط ١ بعد التجربة المجانية · القسط ٢ في ١ مارس ٢٠٢٧ · القسط ٣ في ١ أبريل ٢٠٢٧
-          </div>
-          <div className="per" style={{ marginTop: 6, fontSize: 13 }}>
-            لا استرداد نقدي بعد انتهاء التجربة · الأقساط المدفوعة غير قابلة للاسترجاع
           </div>
           <div className="per" style={{ marginTop: 10 }}>
             📅 صالحة حتى نهاية اختبار التحصيلي — الفترة الثانية
@@ -90,12 +83,12 @@ export default function Pricing() {
             </div>
           </div>
           <ul>
-            <li><span className="ck">✓</span>كل مزايا الباقة الفضية</li>
             <li><span className="ck">✓</span>الحصص المباشرة مع المدرس في مجموعة صغيرة</li>
+            <li><span className="ck">✓</span>تسجيلات الحصص المباشرة في المواد الأربع</li>
+            <li><span className="ck">✓</span>بنك تجميعات مع الحلول والشرح</li>
             <li className="hl"><span className="ck">✓</span>مجموعة واتساب وتواصل مباشر مع المدرسين</li>
             <li><span className="ck">✓</span>متابعة المدرس للنتائج والواجبات</li>
             <li><span className="ck">✓</span>اختبارات يضعها المدرس للمجموعة</li>
-            <li className="hl"><span className="ck">✓</span>دورة المراجعة النهائية<em>جديد</em></li>
           </ul>
           <Link className="btn" to={ctaTo}>اشترك الآن ←</Link>
         </div>
