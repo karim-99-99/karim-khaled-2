@@ -95,3 +95,15 @@
  .collections-exact .hero h1{font-size:28px}
  .collections-exact .qn{margin-inline-start:0}
 }
+@media (max-width:699px){
+ .collections-exact .ls,
+ .collections-exact .sb{flex-wrap:wrap}
+ .collections-exact .ls > a,
+ .collections-exact .ls > b,
+ .collections-exact .sb > a,
+ .collections-exact .sb > b{
+  flex:1 1 100%;
+  min-width:0;
+  width:100%;
+ }
+}

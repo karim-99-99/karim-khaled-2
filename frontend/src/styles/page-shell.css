@@ -237,3 +237,30 @@
     order: 1;
   }
 }
+
+@media (max-width: 699px) {
+  .exam-shell {
+    overflow-x: visible;
+    padding-bottom: 96px;
+  }
+
+  .exam-shell .exam-qnav,
+  .lesson-exact .exam-qnav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    margin: 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+    border-top: 1px solid #e6ebf2;
+    box-shadow: 0 -8px 20px rgba(15, 42, 74, 0.1);
+    flex-wrap: nowrap;
+  }
+
+  .exam-shell .exam-qnav .btn,
+  .lesson-exact .exam-qnav .btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

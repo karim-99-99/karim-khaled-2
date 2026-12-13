@@ -40,15 +40,25 @@ body {
 .collections-exact .hero h1,
 .subject-exact .card h3 {
   font-size: clamp(22px, calc(2.4vw + 14px), 34px);
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.foundation-exact .ls > a,
+.collections-exact .ls > a,
+.collections-exact .sb > a {
+  flex: 1 1 12rem;
+  min-width: min(100%, 12rem);
 }
 
 .foundation-exact .ls b,
-.collections-exact .ls b {
-  overflow-wrap: anywhere;
-  word-break: break-word;
+.collections-exact .ls b,
+.collections-exact .sb b {
+  overflow-wrap: break-word;
+  word-break: normal;
   line-height: 1.35;
+  flex: 1 1 12rem;
+  min-width: min(100%, 12rem);
 }
 
 /* Wide tables scroll inside the card, not the page */
@@ -234,5 +244,211 @@ body {
   .subject-exact .hero img {
     height: 200px;
     max-height: 200px;
+  }
+}
+
+/* Phone only (≤699): contain overflow, wrap Arabic titles, sticky exam nav.
+   Tablet 700–1099 and laptop stay on the rules above. */
+@media (max-width: 699px) {
+  .collections-exact .hero.lessons-head,
+  .foundation-exact .hero.lessons-head {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .collections-exact .hero .lg,
+  .foundation-exact .hero .lg {
+    width: 100%;
+    height: 88px;
+  }
+
+  .collections-exact .sep,
+  .foundation-exact .sep {
+    display: none;
+  }
+
+  .collections-exact .hero .mid,
+  .foundation-exact .hero .mid {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .collections-exact .qn,
+  .foundation-exact .qn {
+    width: auto;
+    height: auto;
+    min-width: 88px;
+    padding: 10px 16px;
+    margin-inline-start: 0;
+  }
+
+  .collections-exact .ls,
+  .foundation-exact .ls,
+  .collections-exact .sb {
+    flex-wrap: wrap;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .collections-exact .chip,
+  .collections-exact .qc {
+    flex: none;
+  }
+
+  .collections-exact .simb {
+    flex-wrap: wrap;
+  }
+
+  .collections-exact .simb .go {
+    margin-inline-start: 0;
+    width: 100%;
+    text-align: center;
+  }
+
+  .collections-exact .topbar,
+  .foundation-exact .topbar,
+  .subject-exact .top {
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .pricing-exact {
+    padding-inline: 14px;
+    max-width: 100%;
+  }
+
+  .pricing-exact .note {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .pricing-exact .offer {
+    flex-wrap: wrap;
+  }
+
+  .pricing-exact .cards {
+    grid-template-columns: 1fr !important;
+  }
+
+  .pricing-exact .spec {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+  }
+
+  .pricing-exact .spec span {
+    white-space: normal;
+  }
+
+  .pricing-exact .custom {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  .pricing-exact .cl {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pricing-exact .cbtn {
+    width: 100%;
+    justify-content: center;
+    white-space: normal;
+  }
+
+  .pricing-exact .price strong {
+    font-size: 40px;
+  }
+
+  .subject-exact .split {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .subject-exact .split .hero {
+    min-height: 0;
+  }
+
+  .subject-exact .exams {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .subject-exact .exams a {
+    width: 100%;
+    justify-content: center;
+    white-space: normal;
+  }
+
+  .subject-exact .exlist {
+    padding-inline: 14px;
+  }
+
+  .subject-exact .exlist li {
+    flex-wrap: wrap;
+  }
+
+  .dailyt {
+    padding: 14px 12px 40px;
+    max-width: 100%;
+  }
+
+  .dailyt .week {
+    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dailyt .bar {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dailyt .prog {
+    flex-wrap: wrap;
+  }
+
+  .dailyt .acc-h {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  /* Fixed prev/next: overflow-x:clip on shells breaks position:sticky. */
+  .exam-shell {
+    overflow-x: visible;
+    padding-bottom: 96px;
+  }
+
+  .lesson-exact:has(.exam-qnav) {
+    padding-bottom: 96px;
+  }
+
+  .exam-qnav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+    border-top: 1px solid #e6ebf2;
+    box-shadow: 0 -8px 20px rgba(15, 42, 74, 0.1);
+  }
+
+  .exam-qnav .btn {
+    flex: 1 1 0;
+    min-width: 0;
   }
 }

@@ -65,4 +65,10 @@
   .pricing-exact .grid, .pricing-exact .cards, .pricing-exact .subs, .pricing-exact .egrid, .pricing-exact .split, .pricing-exact .feats{grid-template-columns:1fr !important}
   .pricing-exact h1{font-size:28px !important}
 }
+@media (max-width:699px){
+  .pricing-exact .note{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+  .pricing-exact .offer{flex-wrap:wrap}
+  .pricing-exact .custom{flex-direction:column;align-items:stretch}
+  .pricing-exact .cbtn{width:100%;justify-content:center;white-space:normal}
+}
 

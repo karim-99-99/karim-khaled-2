@@ -206,7 +206,7 @@ export default function Lessons() {
                   ) : locked ? (
                     <b>{l.title}</b>
                   ) : (
-                    <Link to={`/lessons/${l.id}`} style={{ flex: 1 }}>
+                    <Link to={`/lessons/${l.id}`} className="ls-title">
                       <b>{l.title}</b>
                     </Link>
                   )}
