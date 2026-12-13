@@ -7,7 +7,7 @@ const SOCIAL = [
   { key: "tiktok", label: "تيك توك", href: BUSINESS.social.tiktok },
   { key: "telegram", label: "تيليجرام", href: BUSINESS.social.telegram },
   { key: "x", label: "X", href: BUSINESS.social.x },
-];
+].filter((s) => s.href && s.href !== "#");
 
 export default function SiteFooter() {
   const year = new Date().getFullYear();

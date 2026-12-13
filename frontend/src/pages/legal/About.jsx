@@ -22,7 +22,8 @@ export default function About() {
             delivered instantly online after payment; nothing is shipped.
           </p>
           <p>
-            Support: {BUSINESS.supportEmail} · {BUSINESS.supportPhone} · {BUSINESS.address}
+            Support: {BUSINESS.supportEmail} · Telegram {BUSINESS.supportTelegram} ·{" "}
+            {BUSINESS.address}
           </p>
         </>
       }

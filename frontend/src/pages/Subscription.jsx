@@ -175,9 +175,6 @@ export default function Subscription() {
               <p style={{ marginBottom: 8 }}>
                 أرسل لخدمة العملاء على تيليجرام رسالة تفعيل الأسبوع المجاني.
               </p>
-              <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 16 }}>
-                الرقم: <span dir="ltr">{BUSINESS.supportTelegram}</span>
-              </p>
               <a className="btn btn-primary" href={trialTgHref} target="_blank" rel="noreferrer">
                 فتح تيليجرام · {DEFAULT_TRIAL_TG_TEXT}
               </a>

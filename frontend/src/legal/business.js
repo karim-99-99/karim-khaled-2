@@ -45,7 +45,8 @@ export const BUSINESS = {
   paymentProcessor: "Stripe",
   lastUpdated: "٣ ديسمبر ٢٠٢٦",
   social: {
-    whatsapp: "https://t.me/MARAMEDU0",
+    // Public support is Telegram only — no phone/WhatsApp number shown to students or guests.
+    whatsapp: "",
     instagram: "https://www.instagram.com/maramedu0",
     tiktok: "https://www.tiktok.com/@maramedu0",
     telegram: "https://t.me/MARAMEDU0",
@@ -54,12 +55,12 @@ export const BUSINESS = {
 };
 
 export function whatsappHref(text = "") {
-  const base = BUSINESS.social.whatsapp;
+  const base = BUSINESS.social.whatsapp || BUSINESS.social.telegram;
   if (!text) return base;
   return `${base}?text=${encodeURIComponent(text)}`;
 }
 
-/** Opens Telegram chat with support (phone deep-link). Optional prefilled text. */
+/** Opens Telegram support chat (@MARAMEDU0). Optional prefilled text. */
 export function telegramHref(text = "") {
   const base = BUSINESS.social.telegram;
   if (!text) return base;

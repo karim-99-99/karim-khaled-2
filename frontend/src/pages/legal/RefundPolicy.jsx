@@ -146,8 +146,8 @@ export default function RefundPolicy() {
             أو تيليجرام{" "}
             <a href={tg} target="_blank" rel="noreferrer" dir="ltr">
               {BUSINESS.supportTelegram}
-            </a>{" "}
-            أو واتساب <span dir="ltr">{BUSINESS.supportWhatsapp}</span>.
+            </a>
+            .
           </li>
           <li>اذكر البريد المسجّل، وتاريخ الدفع، ورقم/مرجع الفاتورة إن وُجد، وسبب الطلب.</li>
           <li>نرد عليك {BUSINESS.responseTime}.</li>
