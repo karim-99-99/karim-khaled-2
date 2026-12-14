@@ -228,12 +228,17 @@ export default function Layout() {
   const hideChrome = isExamSurface(location.pathname);
   const studentTabs = user?.role === "student";
   const guestLanding = !user && location.pathname === "/";
+  // Handoff HTML 02/03 ship their own chrome — hide site header/footer around them.
+  const handoffPage =
+    location.pathname === "/activate" ||
+    (!user && location.pathname === "/") ||
+    (user?.role === "student" && !user?.has_active_subscription && location.pathname === "/");
 
   return (
     <div
       className={`app-shell${menuOpen ? " menu-open" : ""}${hideChrome ? " exam-chrome-off" : ""}${
         guestLanding ? " guest-landing" : ""
-      }`}
+      }${handoffPage ? " handoff-page" : ""}`}
     >
       <header className="app-header">
         <NavLink
