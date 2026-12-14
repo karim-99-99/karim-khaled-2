@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { filterSubjectsForUser } from "../auth/teacherScope";
-import LandingExact from "../components/LandingExact";
+import HandoffLanding from "../components/HandoffLanding";
 import { getSubjectTheme, resolveSubjectKey, subjectClass } from "../theme/subjects";
 import { formatSessionWhen, sessionDisplayTitle, sessionTeacherName, toArabicDigits, effectiveSessionStatus } from "../utils/sessionDate";
 import { joinLiveSession } from "../utils/joinLiveSession";
@@ -259,7 +259,7 @@ export default function Home() {
   })();
 
   if (showMarketing) {
-    return <LandingExact ctaTo={ctaTo} courseTo={courseTo} />;
+    return <HandoffLanding ctaTo={ctaTo} />;
   }
 
   const billing = user?.billing;

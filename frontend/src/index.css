@@ -221,6 +221,20 @@ button {
   flex: 1;
 }
 
+/* Handoff HTML 02/03 include their own header/footer */
+.app-shell.handoff-page .app-header,
+.app-shell.handoff-page .site-footer,
+.app-shell.handoff-page .tabbar,
+.app-shell.handoff-page .nav-scrim {
+  display: none !important;
+}
+.app-shell.handoff-page main.container,
+.app-shell.handoff-page main.container--bleed {
+  padding: 0 !important;
+  max-width: none !important;
+  width: 100%;
+}
+
 /* Shared mockup building blocks */
 .ui-card {
   background: var(--surface);

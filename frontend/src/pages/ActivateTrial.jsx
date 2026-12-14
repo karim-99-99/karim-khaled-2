@@ -1,186 +1,138 @@
-import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import client from "../api/client";
 import { needsTrialActivation } from "../auth/postAuth";
 import { useAuth } from "../auth/AuthContext";
-import { telegramHref } from "../legal/business";
-import "../styles/activate-trial.css";
-
-const TG = "https://t.me/MARAMEDU0";
-const PERKS = [
-  "حصص مباشرة مع معلمك في كل المواد",
-  "تجميعات الحصص خلال الأسبوع",
-  "مهام يومية بعد كل حصة",
-  "بدون ما تدفع أي شي",
-];
-const GOLD = [
-  "الحصص المباشرة مع المدرس في مجموعة صغيرة",
-  "تسجيلات الحصص المباشرة في المواد الأربع",
-  "بنك تجميعات مع الحلول والشرح",
-  "اختبارات المحاكاة وتقارير النتائج",
-  "متابعة مستواك أولاً بأول",
-  "مجموعة واتساب وتواصل مباشر مع المدرسين",
-  "متابعة المدرس للنتائج والواجبات",
-  "اختبارات يضعها المدرس للمجموعة",
-];
-const SILVER = [
-  "محتوى مسجّل تذاكره في أي وقت",
-  "تسجيلات الحصص المباشرة في المواد الأربع",
-  "بنك تجميعات مع الحلول والشرح",
-  "اختبارات المحاكاة وتقارير النتائج",
-  "متابعة مستواك أولاً بأول",
-];
+import bodyHtml from "./handoff/activate-trial.body.html?raw";
+import "./handoff/activate-trial.scoped.css";
 
 export default function ActivateTrial() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const rootRef = useRef(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(Boolean(user?.billing?.trial_requested));
+  const [modalOpen, setModalOpen] = useState(false);
   const [err, setErr] = useState("");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setModalOpen(Boolean(user?.billing?.trial_requested));
+    setReady(true);
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !ready) return undefined;
+    if (!needsTrialActivation(user) && user.billing?.trial_active) return undefined;
+
+    const root = rootRef.current;
+    if (!root) return undefined;
+
+    const initial = (user.full_name || "م").trim().charAt(0) || "م";
+    root.querySelectorAll("header span").forEach((el) => {
+      const t = (el.textContent || "").trim();
+      if (t.length === 1 && /[أ-يA-Za-z]/.test(t)) el.textContent = initial;
+    });
+
+    async function activate(e) {
+      e.preventDefault();
+      if (busy) return;
+      setBusy(true);
+      setErr("");
+      try {
+        await client.post("/subscription/trial/request/");
+        await refreshUser();
+        setModalOpen(true);
+      } catch (ex) {
+        setErr(ex.response?.data?.detail || "تعذّر تسجيل طلب الأسبوع المجاني");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function onClick(e) {
+      const a = e.target.closest("a,button");
+      if (!a || !root.contains(a)) return;
+      const label = (a.textContent || "").replace(/\s+/g, " ").trim();
+      const href = (a.getAttribute?.("href") || "").trim();
+
+      if (label.includes("فعّل الأسبوع المجاني")) {
+        e.preventDefault();
+        activate(e);
+        return;
+      }
+      if (label === "حسناً") {
+        e.preventDefault();
+        setModalOpen(false);
+        navigate("/");
+        return;
+      }
+      if (label.includes("اشترك الآن")) {
+        e.preventDefault();
+        navigate("/subscription");
+        return;
+      }
+      if (label === "حسابي") {
+        e.preventDefault();
+        navigate("/profile");
+        return;
+      }
+      if (label === "الرئيسية") {
+        e.preventDefault();
+        navigate("/");
+        return;
+      }
+      if (label === "الدورات") {
+        e.preventDefault();
+        navigate("/courses");
+        return;
+      }
+      if (label === "اشتراكي") {
+        e.preventDefault();
+        navigate("/subscription");
+        return;
+      }
+      if (href === "#" && !label.includes("قريباً") && !label.includes("تواصل")) {
+        e.preventDefault();
+      }
+    }
+
+    root.addEventListener("click", onClick);
+    return () => root.removeEventListener("click", onClick);
+  }, [busy, navigate, ready, refreshUser, user]);
 
   if (!user) return <Navigate to="/login" replace />;
-  if (!needsTrialActivation(user) && user.billing?.trial_active) {
+  if (ready && !needsTrialActivation(user) && user.billing?.trial_active) {
     return <Navigate to="/" replace />;
   }
 
-  async function activate() {
-    setBusy(true);
-    setErr("");
-    try {
-      await client.post("/subscription/trial/request/");
-      await refreshUser();
-      setDone(true);
-    } catch (e) {
-      setErr(e.response?.data?.detail || "تعذّر تسجيل طلب الأسبوع المجاني");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <div className="act-page">
-      <div className="act-hero">
-        <div>
-          <div className="act-badge">حسابك جاهز</div>
-          <h1>
-            أهلاً فيك في مرام
-            <br />
-            <span>باقي خطوة وحدة</span>
-          </h1>
-          <p className="act-lead">
-            فعّل أسبوعك المجاني الحين، واحضر الحصص المباشرة وحل المهام قبل ما تدفع أي شي.
-          </p>
-          <div className="act-photo" aria-hidden="true">
-            <div className="shadow" />
-            <div className="frame">
-              <img src="/maram-hero-students.jpg" alt="" />
-            </div>
-            <div className="act-chip a">
-              7 أيام مجاناً
-              <small style={{ display: "block", fontWeight: 600, color: "#4a6380" }}>بدون بطاقة</small>
-            </div>
-            <div className="act-chip b">طالب أو طالبة؟ لك مجموعتك</div>
-          </div>
-          <div className="act-actions">
-            <button type="button" className="act-primary" disabled={busy} onClick={activate}>
-              {busy ? "…" : "فعّل الأسبوع المجاني"}
-            </button>
-            <a className="act-tg" href={TG} target="_blank" rel="noreferrer">
-              استفسار؟ كلّم الدعم الفني
-            </a>
-            {err ? <p className="error-text">{err}</p> : null}
-          </div>
-          <div className="act-perks-label">وش تاخذ في أسبوعك المجاني؟</div>
-          <div className="act-perks">
-            {PERKS.map((t) => (
-              <div className="act-perk" key={t}>
-                <i>✓</i>
-                {t}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="act-photo desk-only" hidden />
-      </div>
-
-      <section className="act-plans" id="plans">
-        <div className="act-plans-head">
-          <small>مرام التحصيلي</small>
-          <h2>الأسعار والباقات</h2>
-          <div className="act-notes">
-            <span>✓ دفع آمن</span>
-            <span>✓ لا تتجدد تلقائياً</span>
-            <span>✓ تُفعّل فور الدفع</span>
-          </div>
-        </div>
-        <div className="act-grid">
-          <div className="pck gold">
-            <span className="tag">الأكثر طلباً</span>
-            <h3>الباقة الذهبية</h3>
-            <div className="sub">حصص مباشرة ومتابعة كاملة مع المدرسين</div>
-            <div className="price">
-              <strong>990</strong>
-              <span>ريال</span>
-              <s style={{ color: "#f7a1a1" }}>1500 ريال</s>
-            </div>
-            <div className="inst">
-              أو قسّطها على <span style={{ color: "#fde047" }}>3 دفعات</span> ×{" "}
-              <span style={{ color: "#fde047" }}>330 ريال</span>
-            </div>
-            <ul>
-              {GOLD.map((t) => (
-                <li key={t}>✓ {t}</li>
-              ))}
-            </ul>
-            <Link className="go" to="/subscription">
-              اشترك الآن ←
-            </Link>
-          </div>
-          <div className="pck silver">
-            <span className="tag">قريباً</span>
-            <h3>الباقة الفضية</h3>
-            <div className="sub">للمذاكرة الذاتية بالمحتوى المسجّل</div>
-            <div className="price">
-              <strong>190</strong>
-              <span>ريال</span>
-            </div>
-            <ul>
-              {SILVER.map((t) => (
-                <li key={t}>✓ {t}</li>
-              ))}
-            </ul>
-            <span className="go">قريباً</span>
-          </div>
-        </div>
-        <div className="act-custom">
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#156eb0" }}>باقة مخصصة</div>
-            <div style={{ fontSize: 19, fontWeight: 800, margin: "2px 0 10px" }}>
-              تحتاج شي مختلف؟ نصمم لك باقتك الخاصة
-            </div>
-          </div>
-          <a href={telegramHref("أحتاج باقة مخصصة")} target="_blank" rel="noreferrer">
-            تواصل معنا
-          </a>
-        </div>
-      </section>
-
-      {done ? (
-        <div className="act-overlay" role="dialog" aria-label="تم تفعيل الأسبوع المجاني">
-          <div className="act-modal">
-            <div className="ok">
-              <span>✓</span>
-            </div>
-            <h2>مبروك!</h2>
-            <div className="blue">فعّلت أسبوعك المجاني</div>
-            <p>بيتواصل معك الدعم الفني قريب لتأكيد مواعيدك وبداية الدورة.</p>
-            <button type="button" className="btn-ok" onClick={() => navigate("/")}>
-              حسناً
-            </button>
-            <a className="tg" href={TG} target="_blank" rel="noreferrer">
-              تواصل مع الدعم الفني الحين
-            </a>
-          </div>
+    <div
+      className={`handoff-activate${modalOpen ? " modal-open" : ""}`}
+      ref={rootRef}
+    >
+      <div dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+      {err ? (
+        <p className="error-text" style={{ textAlign: "center", padding: 12 }}>
+          {err}
+        </p>
+      ) : null}
+      {busy ? (
+        <div
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            insetInlineStart: 16,
+            bottom: 16,
+            background: "#0d467d",
+            color: "#fff",
+            padding: "8px 14px",
+            borderRadius: 12,
+            fontWeight: 700,
+            zIndex: 90,
+          }}
+        >
+          جاري التفعيل…
         </div>
       ) : null}
     </div>
