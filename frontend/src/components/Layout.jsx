@@ -227,9 +227,14 @@ export default function Layout() {
 
   const hideChrome = isExamSurface(location.pathname);
   const studentTabs = user?.role === "student";
+  const guestLanding = !user && location.pathname === "/";
 
   return (
-    <div className={`app-shell${menuOpen ? " menu-open" : ""}${hideChrome ? " exam-chrome-off" : ""}`}>
+    <div
+      className={`app-shell${menuOpen ? " menu-open" : ""}${hideChrome ? " exam-chrome-off" : ""}${
+        guestLanding ? " guest-landing" : ""
+      }`}
+    >
       <header className="app-header">
         <NavLink
           to="/"

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import client from "../api/client";
-import { whatsappHref } from "../legal/business";
+import { telegramHref } from "../legal/business";
 import { FAQS } from "../seo/site";
 import "./LandingExact.css";
 
@@ -67,11 +67,12 @@ const ICONS = {
   ),
 };
 
+/** Copy aligned with docs/maram-brief/mockups/landing-mobile.html */
 const FEATURES = [
   { title: "حصص مباشرة وتفاعلية", text: "تتفاعل مع المعلم وتسأل وقت الحصة", icon: "live" },
-  { title: "مجموعات صغيرة", text: "لا يتجاوز عدد المجموعة 10 طلاب", icon: "group" },
-  { title: "كل الحصص مسجلة", text: "يمكنك الرجوع إليها في أي وقت", icon: "rec" },
-  { title: "معلمك معك 24 ساعة", text: "متابعة مستمرة عبر الواتساب", icon: "clock" },
+  { title: "مجموعة صغيرة", text: "لا يتجاوز عدد المجموعة 10 طلاب", icon: "group" },
+  { title: "كل الحصص مسجلة", text: "ترجع لها في أي وقت", icon: "rec" },
+  { title: "معلمك 24 ساعة", text: "متابعة مستمرة عبر الواتساب", icon: "clock" },
   { title: "جدول مرن", text: "يناسب وقت كل طالب", icon: "cal" },
   { title: "واجبات واختبارات دورية", text: "تتابع مستواك أولاً بأول", icon: "check" },
   { title: "بنوك تجميعات محدثة", text: "أكثر من 8000 سؤال", icon: "book" },
@@ -81,7 +82,14 @@ const STEPS = [
   { n: "1", t: "احجز مقعدك في المجموعة", p: "سجّل حسابك وثبّت مكانك" },
   { n: "2", t: "يتواصل معك فريق الدعم", p: "لتحديد أفضل موعد يناسبك" },
   { n: "3", t: "أول أسبوع مجاناً", p: "يعني ما راح تدفع إلا بعد ما تجرّب" },
-  { n: "4", t: "تدخل حصصك وتجرّب", p: "إذا نال الأسلوب والشرح إعجابك يمكنك المتابعة" },
+  { n: "4", t: "تدخل حصصك وتجرّب", p: "إذا عجبك الأسلوب والشرح تقدر تكمل" },
+];
+
+const OFFER_POINTS = [
+  "خصم 33% على سعر الباقة",
+  "إمكانية دفع مبلغ الدورة على 3 دفعات",
+  "أولوية اختيار موعد المجموعة",
+  "الدفع بعد الأسبوع التجريبي المجاني عند بداية الدورة",
 ];
 
 const SUBJECTS = [
@@ -92,7 +100,7 @@ const SUBJECTS = [
 ];
 
 export default function LandingExact({ ctaTo = "/register", courseTo = "/login" }) {
-  const wa = whatsappHref("مرحبا، أحتاج باقة مخصصة مع مرام");
+  const support = telegramHref("مرحبا، أحتاج باقة مخصصة مع مرام");
   const [seats, setSeats] = useState({ seats_left: 4, full: false });
 
   useEffect(() => {
@@ -108,9 +116,9 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
   return (
     <div className="landing-exact">
       <section className="hero">
-        <div className="ribbon">
-          <span className="rl">🔥 لا يفوتك عرض التسجيل المبكر</span>
-          <span className="rs">🔥 التسجيل المبكر</span>
+        <div className="ribbon" aria-hidden="true">
+          <span className="rl">التسجيل المبكر 🔥</span>
+          <span className="rs">التسجيل المبكر 🔥</span>
         </div>
         <div className="hin">
           <span className="tag">
@@ -120,7 +128,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
           <h1>
             تعبت من الحصص المسجلة؟ <em>معلمك معك</em> <span className="keep">أولاً بأول</span>
           </h1>
-          <p>مع مرام صار التحصيلي أسهل. مو مجرد حصص، رحلة تعليم ومتابعة لين تحقق هدفك.</p>
+          <p>مع مرام صار التحصيلي أسهل. مو مجرد حصص. رحلة تعليم ومتابعة لين تحقق هدفك.</p>
           <div className="cta">
             <Link className="b1" to={ctaTo}>احجز مقعدك الآن ←</Link>
             <a className="b2" href="#ld-trial">جرّب الأسبوع التجريبي</a>
@@ -139,17 +147,18 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
           <div className="mimg" aria-hidden="true" />
           <div className="trust">
             <span>✓ حصص مباشرة</span>
-            <span>✓ مجموعات صغيرة</span>
+            <span>✓ مجموعة صغيرة</span>
             <span>✓ بنوك تجميعات</span>
           </div>
         </div>
       </section>
 
+      {/* Order matches landing-mobile.html */}
       <div className="stats">
         <div className="st"><strong>+8000</strong><span>سؤال تجميعات</span></div>
-        <div className="st"><strong>10</strong><span>طلاب كحد أقصى للمجموعة</span></div>
         <div className="st"><strong dir="ltr">24/7</strong><span>متابعة عبر الواتساب</span></div>
-        <div className="st"><strong>∞</strong><span>اختبارات محاكية لا محدودة</span></div>
+        <div className="st"><strong>10</strong><span>طلاب كحد أقصى للمجموعة</span></div>
+        <div className="st"><strong>∞</strong><span>اختبارات محاكاة لا محدودة</span></div>
       </div>
 
       <div className="wrap">
@@ -182,10 +191,12 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
             <Fragment key={s.n}>
               <div className="sp">
                 <span className="n">{s.n}</span>
-                <b>{s.t}</b>
-                <p>{s.p}</p>
+                <div className="sp-body">
+                  <b>{s.t}</b>
+                  <p>{s.p}</p>
+                </div>
               </div>
-              {i < STEPS.length - 1 ? <div className="ar">←</div> : null}
+              {i < STEPS.length - 1 ? <div className="ar" aria-hidden="true">←</div> : null}
             </Fragment>
           ))}
         </div>
@@ -194,11 +205,11 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
           <div className="of-r">
             <span className="badge">⚡ عرض لفترة محدودة</span>
             <h2>استغل عرض التسجيل المبكر</h2>
-            <p>سجّل الحين واحجز مقعدك قبل ما تكتمل المجموعات</p>
+            <p>سجّل الحين واحجز مقعدك قبل ما تكتمل المجموعة</p>
             <ul>
-              <li>خصم <span dir="ltr">33%</span> على سعر الباقة</li>
-              <li>إمكانية التقسيط على 3 دفعات</li>
-              <li>الدفع بعد الأسبوع التجريبي المجاني عند بداية الدورة</li>
+              {OFFER_POINTS.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
             </ul>
             <div className="of-cta">
               <Link className="b1" to={ctaTo}>سجّل الحين واستفد من العرض ←</Link>
@@ -208,7 +219,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
             <div className="coupon">
               <div className="burst">وفّر<br />الثلث!</div>
               <small>كوبون التسجيل المبكر</small>
-              <div className="big"><span>خصم</span><strong dir="ltr">33%</strong></div>
+              <div className="big"><span>خصم</span><strong>33%</strong></div>
               <div className="cl">على سعر الباقة</div>
               <div className="perf" />
               <div className="cb2">💳 وقسّطها على <b>3 دفعات</b></div>
@@ -232,7 +243,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
                   <span>فيديو</span><span>واجب</span><span>تجميعات الحصة</span>
                 </div>
                 <div className="acts">
-                  <Link className="pl" to={courseTo}>{ICONS.play}شاهد الدرس المجاني</Link>
+                  <Link className="pl" to={courseTo}>{ICONS.play} شاهد الدرس المجاني</Link>
                   <Link className="en" to={courseTo}>ادخل الدورة ←</Link>
                 </div>
               </div>
@@ -241,7 +252,7 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
         </div>
 
         <div className="sh">
-          <small>هل لديك سؤال؟</small>
+          <small>عندك سؤال؟</small>
           <h2>الأسئلة الشائعة</h2>
         </div>
         <div className="faq">
@@ -260,9 +271,9 @@ export default function LandingExact({ ctaTo = "/register", courseTo = "/login" 
 
         <div className="final">
           <div className="fi2">🎯</div>
-          <h2>هل تحتاج باقة مخصصة؟</h2>
+          <h2>محتاج باقة مخصصة لك؟</h2>
           <p>تواصل معنا ونضمن لك أحسن باقة تناسبك</p>
-          <a className="b1 sup" href={wa} target="_blank" rel="noreferrer">
+          <a className="b1 sup" href={support} target="_blank" rel="noreferrer">
             {ICONS.wa}
             تواصل مع الدعم الفني
           </a>
