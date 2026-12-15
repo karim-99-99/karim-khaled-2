@@ -210,9 +210,10 @@ class ManualBillingOffer(models.Model):
 
 class Payment(models.Model):
     class Method(models.TextChoices):
-        CARD = "card", "بطاقة بنكية"
-        VODAFONE_CASH = "vodafone_cash", "فودافون كاش"
-        WALLET = "wallet", "محفظة إلكترونية"
+        # Student self-serve: bank/card only. Legacy wallet/vodafone kept for old rows.
+        CARD = "card", "حساب بنكي / بطاقة"
+        VODAFONE_CASH = "vodafone_cash", "فودافون كاش (متوقف)"
+        WALLET = "wallet", "محفظة إلكترونية (متوقف)"
         MANUAL = "manual", "تفعيل إداري"
         TRIAL = "trial", "تجربة مجانية"
         STRIPE = "stripe", "Stripe"

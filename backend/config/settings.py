@@ -214,6 +214,10 @@ SUBSCRIPTION_DAYS = {
     "gold": int(env("PLAN_DAYS_GOLD", "365")),
 }
 
+# Student self-serve checkout / installment / offer pay links.
+# Free-week request stays available; paid flows show "coming soon" until enabled.
+STUDENT_PAYMENTS_ENABLED = env_bool("STUDENT_PAYMENTS_ENABLED", False)
+
 # --- Stripe (Test keys locally; Live only on the server). Never commit real keys. ---
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", "")
 STRIPE_PUBLISHABLE_KEY = env("STRIPE_PUBLISHABLE_KEY", "")

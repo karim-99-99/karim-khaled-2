@@ -16,6 +16,7 @@ from billing.trial import activate_free_trial
     GOLD_INSTALLMENT_3_DUE="2027-04-01",
     PLAN_PRICE_GOLD_INSTALLMENT="330",
     STRIPE_SECRET_KEY="",
+    STUDENT_PAYMENTS_ENABLED=True,
 )
 class InstallmentPathTests(TestCase):
     def setUp(self):
@@ -100,6 +101,23 @@ class InstallmentPathTests(TestCase):
         self.assertEqual(res.status_code, 200, res.data)
         self.assertIn("billing", res.data)
         self.assertEqual(len(res.data["billing"]["installments"]), 3)
+
+    @override_settings(STUDENT_PAYMENTS_ENABLED=False)
+    def test_open_installment_blocked_when_payments_disabled(self):
+        activate_free_trial(
+            student=self.student,
+            actor=self.admin,
+            days=7,
+            has_admin_notes=False,
+        )
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            "/api/subscription/installments/open/",
+            {"number": 1},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 503, res.data)
+        self.assertEqual(res.data["code"], "payments_coming_soon")
 
     def test_webhook_invoice_paid(self):
         profile, _ = activate_free_trial(

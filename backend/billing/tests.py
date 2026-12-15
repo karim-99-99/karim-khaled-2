@@ -53,6 +53,26 @@ class SubscriptionPricingTests(TestCase):
         self.assertEqual(sar_to_minor_units("330"), 33000)
         self.assertEqual(sar_to_minor_units("990"), 99000)
 
+    def test_checkout_is_disabled_by_default(self):
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            "/api/subscription/checkout/",
+            {"plan": "silver", "method": "card"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 503, res.data)
+        self.assertEqual(res.data["code"], "payments_coming_soon")
+        self.assertIn("قريباً", res.data["detail"])
+        self.assertFalse(Payment.objects.filter(student=self.student).exists())
+
+    def test_plans_expose_payments_disabled_flag(self):
+        res = self.client.get("/api/subscription/plans/")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertFalse(res.data["payments_enabled"])
+        self.assertEqual(res.data["payment_methods"], ["card"])
+        self.assertIn("قريباً", res.data["payments_message"])
+
+    @override_settings(STUDENT_PAYMENTS_ENABLED=True)
     def test_checkout_records_the_listed_price(self):
         self.client.force_authenticate(user=self.student)
         res = self.client.post(
@@ -66,6 +86,18 @@ class SubscriptionPricingTests(TestCase):
         self.assertEqual(payment.plan, "silver")
         self.assertEqual(payment.status, Payment.Status.SUCCESS)
 
+    @override_settings(STUDENT_PAYMENTS_ENABLED=True)
+    def test_wallet_method_rejected(self):
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            "/api/subscription/checkout/",
+            {"plan": "silver", "method": "wallet"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400, res.data)
+        self.assertFalse(Payment.objects.filter(student=self.student).exists())
+
+    @override_settings(STUDENT_PAYMENTS_ENABLED=True)
     def test_unknown_plan_is_rejected(self):
         self.client.force_authenticate(user=self.student)
         res = self.client.post(
