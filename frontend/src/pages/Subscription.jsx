@@ -1,13 +1,25 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { BUSINESS, telegramHref } from "../legal/business";
+import { BUSINESS } from "../legal/business";
 import Price, { CurrencyLabel } from "../components/Price";
 import { PLAN_FEATURES, fetchPlans, formatPriceText } from "../utils/plans";
 
-const DEFAULT_TRIAL_TG_TEXT = "الرجاء تفعيل الاشتراك المجاني";
 const PAYMENTS_COMING_SOON = "جاري تفعيل هذه الخاصية قريباً";
+
+function formatTrialEnd(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString("ar-EG", {
+      timeZone: "Asia/Riyadh",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return iso;
+  }
+}
 
 /** Bank / card only — Vodafone Cash and e-wallets removed. */
 const METHODS = [{ id: "card", label: "حساب بنكي / بطاقة (مدى · فيزا · ماستركارد)" }];
@@ -23,6 +35,7 @@ const STATUS_AR = {
 
 export default function Subscription() {
   const { refreshUser } = useAuth();
+  const navigate = useNavigate();
   const [state, setState] = useState(null);
   const [catalog, setCatalog] = useState(null);
   const [plan, setPlan] = useState("gold");
@@ -34,7 +47,6 @@ export default function Subscription() {
   const [instBusy, setInstBusy] = useState(null);
   const [offerBusy, setOfferBusy] = useState(null);
   const [trialBusy, setTrialBusy] = useState(false);
-  const [trialStep, setTrialStep] = useState(null); // null | "congrats" | "telegram"
 
   function load() {
     client.get("/subscription/").then((res) => setState(res.data));
@@ -54,9 +66,7 @@ export default function Subscription() {
   const showInstallments = billing?.exists && installments.length > 0;
   const hideLegacyCheckout = showInstallments && payMode !== "full";
   const canRequestTrial = Boolean(billing?.can_request_trial) && !billing?.trial_active;
-  const trialRequested = Boolean(billing?.trial_requested) && !billing?.trial_active;
-  const trialTgText = billing?.telegram_text || DEFAULT_TRIAL_TG_TEXT;
-  const trialTgHref = telegramHref(trialTgText);
+  const trialActive = Boolean(billing?.trial_active);
   const paymentsEnabled =
     state?.payments_enabled ?? catalog?.payments_enabled ?? false;
   const paymentsMessage =
@@ -67,19 +77,23 @@ export default function Subscription() {
     setMsg("");
     try {
       const { data } = await client.post("/subscription/trial/request/");
-      if (data.billing) setState((s) => ({ ...(s || {}), billing: data.billing }));
-      setTrialStep("congrats");
+      if (data.billing) {
+        setState((s) => ({
+          ...(s || {}),
+          billing: data.billing,
+          active: true,
+          subscription: data.subscription || s?.subscription,
+        }));
+      }
       setMsg("تم تفعيل الأسبوع المجاني");
       await refreshUser();
+      load();
+      navigate("/");
     } catch (e) {
-      setMsg(e.response?.data?.detail || "تعذّر تسجيل طلب الأسبوع المجاني");
+      setMsg(e.response?.data?.detail || "تعذّر تفعيل الأسبوع المجاني");
     } finally {
       setTrialBusy(false);
     }
-  }
-
-  function continueToTelegram() {
-    setTrialStep("telegram");
   }
 
   async function checkout() {
@@ -170,53 +184,37 @@ export default function Subscription() {
     <div>
       <h1 style={{ fontSize: 32, marginBottom: 24 }}>اشتراكي</h1>
 
-      {(canRequestTrial || trialRequested || trialStep) && !billing?.trial_active && !state?.active ? (
+      {canRequestTrial && !trialActive && !state?.active ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--primary)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>الأسبوع المجاني</h2>
-
-          {trialStep === "congrats" ? (
-            <>
-              <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
-                تم تفعيل الأسبوع المجاني
-              </p>
-              <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
-                الرجاء إرسال رسالة إلى خدمة العملاء لإكمال تفعيل الاشتراك.
-              </p>
-              <button type="button" className="btn btn-primary" onClick={continueToTelegram}>
-                متابعة إلى خدمة العملاء
-              </button>
-            </>
-          ) : trialStep === "telegram" || trialRequested ? (
-            <>
-              <p style={{ marginBottom: 8 }}>
-                أرسل لخدمة العملاء على تيليجرام رسالة تفعيل الأسبوع المجاني.
-              </p>
-              <a className="btn btn-primary" href={trialTgHref} target="_blank" rel="noreferrer">
-                فتح تيليجرام · {DEFAULT_TRIAL_TG_TEXT}
-              </a>
-              <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 12 }}>
-                بعد الرسالة، الإدارة تحدد يوم بداية ونهاية الأسبوع المجاني في حسابك.
-              </p>
-            </>
-          ) : (
-            <>
-              <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
-                طالب جديد؟ فعّل الأسبوع المجاني أولاً، ثم تواصل مع خدمة العملاء لإكمال التفعيل.
-              </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={trialBusy}
-                onClick={requestFreeTrial}
-              >
-                {trialBusy ? "…" : "تفعيل الأسبوع المجاني"}
-              </button>
-            </>
-          )}
+          <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
+            طالب جديد؟ فعّل الأسبوع المجاني الآن، ويظهر لك أول درس من كل مادة في الصفحة الرئيسية.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={trialBusy}
+            onClick={requestFreeTrial}
+          >
+            {trialBusy ? "…" : "تفعيل الأسبوع المجاني"}
+          </button>
         </div>
       ) : null}
 
-      {state?.active && (
+      {trialActive ? (
+        <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
+          <h2 style={{ fontSize: 20, marginBottom: 8 }}>تم تفعيل الأسبوع المجاني</h2>
+          <p style={{ color: "var(--text-muted)", marginBottom: 4 }}>أنت في فترة الأسبوع المجاني</p>
+          <p style={{ fontWeight: 700, color: "var(--primary)" }}>
+            ينتهي في: {formatTrialEnd(billing.trial_ends_at)}
+          </p>
+          <p style={{ color: "var(--text-muted)", marginTop: 12, fontSize: 14 }}>
+            خلال هذه الفترة يتاح لك أول درس من كل مادة. بعد انتهائها يمكنك إكمال الاشتراك المدفوع.
+          </p>
+        </div>
+      ) : null}
+
+      {state?.active && !trialActive ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>الاشتراك نشط</h2>
           <p style={{ color: "var(--text-muted)" }}>الباقة: {PLAN_AR[state.subscription.plan] || state.subscription.plan}</p>
@@ -224,9 +222,6 @@ export default function Subscription() {
           <p style={{ fontWeight: 700, color: "var(--primary)", marginTop: 8 }}>
             متبقي: {state.subscription.days_remaining} يوم
           </p>
-          {billing?.trial_active ? (
-            <p style={{ marginTop: 8 }}>تجربة مجانية سارية حتى {new Date(billing.trial_ends_at).toLocaleString("ar-EG")}</p>
-          ) : null}
           {billing?.content_unlock_frozen ? (
             <p className="banner" style={{ marginTop: 12 }}>
               تم إيقاف فتح الدروس الجديدة بسبب تأخر قسط. المحتوى السابق يبقى متاحاً.
@@ -236,7 +231,7 @@ export default function Subscription() {
             الاشتراك لا يتجدد تلقائياً. أي باقة جديدة تُضاف بعد تاريخ الانتهاء الحالي.
           </p>
         </div>
-      )}
+      ) : null}
 
       {!paymentsEnabled && (
         <div className="banner" style={{ marginBottom: 24 }}>

@@ -76,7 +76,7 @@ class StudentBillingProfile(models.Model):
     )
     admin_notes = models.TextField(blank=True, default="")
     trial_days = models.PositiveSmallIntegerField(default=7)
-    # Student pressed «تفعيل الأسبوع المجاني» and was sent to CS Telegram.
+    # Student pressed «تفعيل الأسبوع المجاني» (self-activate or legacy request).
     trial_requested_at = models.DateTimeField(null=True, blank=True)
     trial_started_at = models.DateTimeField(null=True, blank=True)
     trial_ends_at = models.DateTimeField(null=True, blank=True)

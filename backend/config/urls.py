@@ -57,6 +57,7 @@ from billing.views import (
     AdminPaymentViewSet,
     AdminSubscriptionViewSet,
     admin_activate_trial,
+    admin_cancel_trial,
     admin_create_billing_offer,
     admin_grant_subscription,
     admin_issue_due_installments,
@@ -158,6 +159,7 @@ api_patterns = [
     path("admin/lesson-unlocks/", admin_lesson_unlocks),
     path("admin/users/<int:user_id>/grant-subscription/", admin_grant_subscription),
     path("admin/users/<int:user_id>/activate-trial/", admin_activate_trial),
+    path("admin/users/<int:user_id>/cancel-trial/", admin_cancel_trial),
     path(
         "admin/users/<int:user_id>/billing/custom-installments/",
         admin_set_custom_installments,

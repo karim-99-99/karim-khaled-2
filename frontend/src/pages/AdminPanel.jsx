@@ -769,6 +769,24 @@ function AccountsTab() {
     }
   }
 
+  async function cancelTrial(userId, fullName) {
+    const label = fullName || `#${userId}`;
+    if (!window.confirm(`إلغاء تفعيل الأسبوع المجاني لحساب «${label}»؟`)) return;
+    try {
+      const { data: res } = await client.post(`/admin/users/${userId}/cancel-trial/`);
+      patchStudent(userId, {
+        billing: res?.billing || null,
+        has_active_subscription: false,
+        is_gold: false,
+        subscription_status: "none",
+        subscription_end: null,
+      });
+      load(true);
+    } catch (e) {
+      window.alert(e.response?.data?.detail || "تعذّر إلغاء التجربة");
+    }
+  }
+
   async function activateTrial(userId, payload) {
     const { data: res } = await client.post(`/admin/users/${userId}/activate-trial/`, payload);
     const sub = res?.subscription;
@@ -1110,8 +1128,19 @@ function AccountsTab() {
                       {s.is_active ? "إيقاف الحساب" : "تفعيل الحساب"}
                     </button>{" "}
                     <button className="btn btn-sm btn-primary" onClick={() => setTrialFor(s.id)}>
-                      تجربة مجانية
+                      {s.billing?.trial_active || s.billing?.trial_started_at
+                        ? "تعديل التجربة"
+                        : "تجربة مجانية"}
                     </button>{" "}
+                    {s.billing?.trial_active ? (
+                      <button
+                        className="btn btn-sm btn-ghost"
+                        style={{ color: "var(--error)" }}
+                        onClick={() => cancelTrial(s.id, s.full_name)}
+                      >
+                        إلغاء التجربة
+                      </button>
+                    ) : null}{" "}
                     <button className="btn btn-sm btn-secondary" onClick={() => setBillingFor(s)}>
                       فوترة يدوية
                     </button>{" "}
@@ -1122,12 +1151,16 @@ function AccountsTab() {
                       onClick={() => deleteAccount(s)}>
                       حذف
                     </button>
-                    {s.billing?.trial_requested ? (
+                    {s.billing?.trial_active ? (
                       <div style={{ marginTop: 6 }}>
-                        <span className="badge badge-expired">طلب أسبوع مجاني</span>
+                        <span className="badge badge-active">أسبوع مجاني ساري</span>
+                      </div>
+                    ) : s.billing?.trial_ended ? (
+                      <div style={{ marginTop: 6 }}>
+                        <span className="badge badge-expired">انتهت / ألغيت التجربة</span>
                       </div>
                     ) : null}
-                    {s.billing?.exists || s.billing?.trial_active ? (
+                    {s.billing?.exists || s.billing?.trial_active || s.billing?.trial_ends_at ? (
                       <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
                         {s.billing.billing_mode_label || s.billing.billing_mode || ""}
                         {s.billing.trial_ends_at
@@ -1320,7 +1353,10 @@ function TrialActivateModal({ onClose, onSubmit }) {
       }}
     >
       <div className="card" style={{ padding: 20, maxWidth: 420, width: "100%" }}>
-        <h3 style={{ marginTop: 0 }}>تفعيل التجربة المجانية</h3>
+        <h3 style={{ marginTop: 0 }}>تفعيل / تعديل التجربة المجانية</h3>
+        <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 0 }}>
+          غيّر تاريخ البداية والنهاية لإطالة أو تقصير المدة، أو فعّل حساباً لم يبدأ التجربة بعد.
+        </p>
         <TrialActivateFields
           days={days}
           setDays={setDays}
