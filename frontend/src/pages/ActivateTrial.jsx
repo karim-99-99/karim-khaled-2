@@ -12,18 +12,21 @@ export default function ActivateTrial() {
   const rootRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [justActivated, setJustActivated] = useState(false);
   const [err, setErr] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (!user) return;
-    setModalOpen(Boolean(user?.billing?.trial_requested));
     setReady(true);
   }, [user]);
 
   useEffect(() => {
     if (!user || !ready) return undefined;
-    if (!needsTrialActivation(user) && user.billing?.trial_active) return undefined;
+    // Already on free week from a previous visit — go home (unless we just activated).
+    if (!needsTrialActivation(user) && user.billing?.trial_active && !justActivated) {
+      return undefined;
+    }
 
     const root = rootRef.current;
     if (!root) return undefined;
@@ -42,9 +45,10 @@ export default function ActivateTrial() {
       try {
         await client.post("/subscription/trial/request/");
         await refreshUser();
+        setJustActivated(true);
         setModalOpen(true);
       } catch (ex) {
-        setErr(ex.response?.data?.detail || "تعذّر تسجيل طلب الأسبوع المجاني");
+        setErr(ex.response?.data?.detail || "تعذّر تفعيل الأسبوع المجاني");
       } finally {
         setBusy(false);
       }
@@ -79,12 +83,12 @@ export default function ActivateTrial() {
       }
       if (label === "الرئيسية") {
         e.preventDefault();
-        navigate("/");
+        navigate(justActivated || user?.billing?.trial_active ? "/" : "/activate");
         return;
       }
       if (label === "الدورات") {
         e.preventDefault();
-        navigate("/courses");
+        navigate(justActivated || user?.has_active_subscription ? "/courses" : "/activate");
         return;
       }
       if (label === "اشتراكي") {
@@ -99,10 +103,16 @@ export default function ActivateTrial() {
 
     root.addEventListener("click", onClick);
     return () => root.removeEventListener("click", onClick);
-  }, [busy, navigate, ready, refreshUser, user]);
+  }, [busy, justActivated, navigate, ready, refreshUser, user]);
 
   if (!user) return <Navigate to="/login" replace />;
-  if (ready && !needsTrialActivation(user) && user.billing?.trial_active) {
+  if (
+    ready &&
+    !needsTrialActivation(user) &&
+    user.billing?.trial_active &&
+    !justActivated &&
+    !modalOpen
+  ) {
     return <Navigate to="/" replace />;
   }
 

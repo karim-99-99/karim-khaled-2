@@ -1,12 +1,11 @@
 """Free-tier / full-content access helpers.
 
-Until an admin activates a student (grants a subscription) — or the student
-subscribes themselves — they may browse the site but only the first lesson
-of each subject, and that lesson is complete: foundation, homework, and
-collections. Later lessons stay locked. FREE_TIER_QUESTION_LIMIT still caps
-teacher tests, which are not part of the free first lesson.
+Until a student activates the free week (self-serve) / an admin activates them,
+or they subscribe — they may browse but only the first lesson of each subject
+(foundation, homework, collections). Later lessons stay locked.
+FREE_TIER_QUESTION_LIMIT still caps teacher tests outside that preview.
 
-Active free-week trial (before installment 1 is paid) is also limited to the
+Active free-week trial (before installment 1 is paid) stays limited to the
 first lesson per subject: videos + educational materials (same preview gate).
 """
 

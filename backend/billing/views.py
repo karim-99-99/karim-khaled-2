@@ -280,26 +280,29 @@ def admin_grant_subscription(request, user_id):
 @permission_classes([IsAuthenticated])
 def request_my_free_trial(request):
     """
-    Student presses «تفعيل الأسبوع المجاني» on the subscription page.
-    Marks a pending trial request for admin/CS; does not unlock content yet.
+    Student presses «تفعيل الأسبوع المجاني».
+    Activates the free week immediately (first lesson per subject) and returns
+    billing so the client can send them to the home page.
     """
-    from billing.trial import TRIAL_TELEGRAM_TEXT, billing_payload, request_free_trial
+    from billing.trial import billing_payload, student_self_activate_free_trial
 
     if not getattr(request.user, "is_student", False):
-        return Response({"detail": "الطلب متاح للطلبة فقط"}, status=status.HTTP_403_FORBIDDEN)
+        return Response({"detail": "التفعيل متاح للطلبة فقط"}, status=status.HTTP_403_FORBIDDEN)
 
     try:
-        request_free_trial(student=request.user, actor=request.user)
+        profile, sub = student_self_activate_free_trial(
+            student=request.user, actor=request.user
+        )
     except ValueError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
     return Response(
         {
-            "status": "trial_requested",
+            "status": "trial_activated",
             "message": "تم تفعيل الأسبوع المجاني",
-            "next_step": "الرجاء إرسال رسالة إلى خدمة العملاء لإكمال تفعيل الاشتراك.",
-            "telegram_text": TRIAL_TELEGRAM_TEXT,
+            "subscription": SubscriptionSerializer(sub).data,
             "billing": billing_payload(request.user),
+            "profile_id": profile.id,
         },
         status=201,
     )
@@ -309,10 +312,11 @@ def request_my_free_trial(request):
 @permission_classes([IsAdmin])
 def admin_activate_trial(request, user_id):
     """
-    Start the free trial for a chosen window and billing path:
+    Start or update the free trial for a chosen window and billing path:
     - start_date + end_date (Asia/Riyadh calendar days), or days=7|10 from today
     - no admin notes → cohort semi-automatic (dues: end of trial, 1 Mar, 1 Apr)
     - has admin notes → manual path (exception kind required)
+    Re-posting with new dates lengthens/shortens an existing trial.
     """
     from accounts.models import User
     from billing.trial import activate_free_trial, billing_payload
@@ -357,6 +361,32 @@ def admin_activate_trial(request, user_id):
             "profile_id": profile.id,
         },
         status=201,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([IsAdmin])
+def admin_cancel_trial(request, user_id):
+    """Admin cancels an active free week; student loses trial content access."""
+    from accounts.models import User
+    from billing.trial import billing_payload, cancel_free_trial
+
+    student = User.objects.filter(id=user_id, role=User.Role.STUDENT).first()
+    if not student:
+        return Response({"detail": "الطالب غير موجود"}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        profile = cancel_free_trial(student=student, actor=request.user)
+    except ValueError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response(
+        {
+            "status": "trial_cancelled",
+            "billing": billing_payload(student),
+            "profile_id": profile.id,
+        },
+        status=200,
     )
 
 

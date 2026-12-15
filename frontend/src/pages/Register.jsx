@@ -117,7 +117,7 @@ export default function Register() {
         <div className="auth-panel card form-card">
           <h2>تم إنشاء حسابك ✓</h2>
           <p className="auth-sub">
-            سجّل الدخول ثم من صفحة الاشتراكات اضغط «تفعيل الأسبوع المجاني»، وبعدها أرسل رسالة لخدمة العملاء على تيليجرام.
+            سجّل الدخول ثم اضغط «تفعيل الأسبوع المجاني» لفتح أول درس من كل مادة مباشرة.
           </p>
           <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/activate")}>
             تسجيل الدخول ومتابعة الاشتراك

@@ -52,12 +52,11 @@ def billing_payload(user) -> dict | None:
     """Safe public/admin summary of a student's billing profile."""
     if user is None or not getattr(user, "is_student", False):
         return None
-    profile = getattr(user, "billing_profile", None)
-    if profile is None:
-        try:
-            profile = StudentBillingProfile.objects.filter(student_id=user.id).first()
-        except Exception:
-            profile = None
+    # Always read from DB — in-request relation cache can be stale after activate/cancel.
+    try:
+        profile = StudentBillingProfile.objects.filter(student_id=user.id).first()
+    except Exception:
+        profile = None
     if profile is None:
         from billing.manual_offers import offers_payload
 
@@ -176,7 +175,7 @@ def billing_payload(user) -> dict | None:
 
 @transaction.atomic
 def request_free_trial(*, student, actor=None) -> StudentBillingProfile:
-    """Student opts into the free-week path (pending admin CS activation)."""
+    """Legacy marker: student opted into free week (prefer student_self_activate_free_trial)."""
     if not getattr(student, "is_student", False):
         raise ValueError("الطلب متاح للطلبة فقط")
 
@@ -197,6 +196,101 @@ def request_free_trial(*, student, actor=None) -> StudentBillingProfile:
     return profile
 
 
+def _latest_trial_subscription(student) -> Subscription | None:
+    pay = (
+        Payment.objects.filter(
+            student=student,
+            method=Payment.Method.TRIAL,
+            status=Payment.Status.SUCCESS,
+        )
+        .select_related("subscription")
+        .order_by("-id")
+        .first()
+    )
+    return pay.subscription if pay else None
+
+
+@transaction.atomic
+def student_self_activate_free_trial(
+    *, student, actor=None, days: int = 7
+) -> tuple[StudentBillingProfile, Subscription]:
+    """
+    Student presses «تفعيل الأسبوع المجاني»: unlock free week immediately
+    (first lesson per subject) without waiting for admin/CS.
+    """
+    if not getattr(student, "is_student", False):
+        raise ValueError("التفعيل متاح للطلبة فقط")
+
+    profile, _ = StudentBillingProfile.objects.select_for_update().get_or_create(
+        student=student
+    )
+    now = timezone.now()
+    if (
+        profile.trial_started_at
+        and profile.trial_ends_at
+        and profile.trial_started_at <= now < profile.trial_ends_at
+    ):
+        sub = _latest_trial_subscription(student)
+        if sub is None:
+            raise ValueError("التجربة مفعّلة لكن الاشتراك غير موجود — راجع الإدارة")
+        return profile, sub
+
+    if profile.trial_started_at:
+        raise ValueError("تم تفعيل التجربة المجانية مسبقاً")
+
+    profile, sub = activate_free_trial(
+        student=student,
+        actor=actor or student,
+        days=days if days in ALLOWED_TRIAL_DAYS else 7,
+        has_admin_notes=False,
+        gateway_reference="SELF-TRIAL",
+    )
+    # Keep reverse OneToOne cache in sync for this request.
+    try:
+        student.billing_profile = profile
+    except Exception:
+        pass
+    return profile, sub
+
+
+@transaction.atomic
+def cancel_free_trial(*, student, actor) -> StudentBillingProfile:
+    """Admin ends the free week immediately and closes trial-backed access."""
+    if not getattr(student, "is_student", False):
+        raise ValueError("الإلغاء متاح لحسابات الطلبة فقط")
+
+    profile, _ = StudentBillingProfile.objects.select_for_update().get_or_create(
+        student=student
+    )
+    if not profile.trial_started_at:
+        raise ValueError("لا توجد تجربة مجانية مفعّلة لهذا الحساب")
+
+    now = timezone.now()
+    today = timezone.localdate()
+    profile.trial_ends_at = now
+    profile.save(update_fields=["trial_ends_at", "updated_at"])
+
+    trial_sub_ids = Payment.objects.filter(
+        student=student,
+        method=Payment.Method.TRIAL,
+        status=Payment.Status.SUCCESS,
+    ).values_list("subscription_id", flat=True)
+    for sub in Subscription.objects.filter(id__in=trial_sub_ids, end_date__gte=today):
+        # End access today (is_active uses end_date >= today).
+        sub.end_date = today - timedelta(days=1)
+        sub.save(update_fields=["end_date"])
+
+    AdminAuditLog.objects.create(
+        actor=actor,
+        action="cancel_free_trial",
+        detail={
+            "student": student.id,
+            "trial_ends_at": now.isoformat(),
+        },
+    )
+    return profile
+
+
 @transaction.atomic
 def activate_free_trial(
     *,
@@ -208,6 +302,7 @@ def activate_free_trial(
     admin_notes: str = "",
     start_date=None,
     end_date=None,
+    gateway_reference: str = "ADMIN-TRIAL",
 ) -> tuple[StudentBillingProfile, Subscription]:
     start_day = _as_date(start_date)
     end_day = _as_date(end_date)
@@ -253,6 +348,7 @@ def activate_free_trial(
     profile, _ = StudentBillingProfile.objects.select_for_update().get_or_create(
         student=student
     )
+    updating_existing = bool(profile.trial_started_at)
     profile.billing_mode = mode
     profile.has_admin_notes = has_notes
     profile.exception_kind = kind
@@ -293,35 +389,46 @@ def activate_free_trial(
             except Exception:
                 pass
 
-    current = (
-        student.subscriptions.filter(end_date__gte=today).order_by("-end_date").first()
-    )
-    start = current.end_date if current else today
-    # Cover through admin-chosen end day (and any existing sub).
-    end = max(start + timedelta(days=days), end_day, trial_end.date())
-    sub = Subscription.objects.create(
-        student=student,
-        plan=Subscription.Plan.GOLD,
-        start_date=min(today, start_day),
-        end_date=end,
-    )
-    Payment.objects.create(
-        subscription=sub,
-        student=student,
-        plan=Subscription.Plan.GOLD,
-        method=Payment.Method.TRIAL,
-        amount=0,
-        status=Payment.Status.SUCCESS,
-        gateway_reference="ADMIN-TRIAL",
-        paid_at=now,
-    )
+    end = max(end_day, trial_end.date())
+    existing_sub = _latest_trial_subscription(student) if updating_existing else None
+    if existing_sub is not None:
+        existing_sub.start_date = min(existing_sub.start_date, today, start_day)
+        existing_sub.end_date = end
+        existing_sub.plan = Subscription.Plan.GOLD
+        existing_sub.save(update_fields=["start_date", "end_date", "plan"])
+        sub = existing_sub
+        action = "update_free_trial"
+    else:
+        current = (
+            student.subscriptions.filter(end_date__gte=today).order_by("-end_date").first()
+        )
+        start = current.end_date if current else today
+        # Cover through chosen end day (and any existing paid sub).
+        end = max(start + timedelta(days=days), end_day, trial_end.date())
+        sub = Subscription.objects.create(
+            student=student,
+            plan=Subscription.Plan.GOLD,
+            start_date=min(today, start_day),
+            end_date=end,
+        )
+        Payment.objects.create(
+            subscription=sub,
+            student=student,
+            plan=Subscription.Plan.GOLD,
+            method=Payment.Method.TRIAL,
+            amount=0,
+            status=Payment.Status.SUCCESS,
+            gateway_reference=gateway_reference or "ADMIN-TRIAL",
+            paid_at=now,
+        )
+        action = "activate_free_trial"
     if not student.is_active:
         student.is_active = True
         student.save(update_fields=["is_active"])
 
     AdminAuditLog.objects.create(
         actor=actor,
-        action="activate_free_trial",
+        action=action,
         detail={
             "student": student.id,
             "days": days,
@@ -333,6 +440,7 @@ def activate_free_trial(
             "trial_started_at": trial_start.isoformat(),
             "trial_ends_at": trial_end.isoformat(),
             "subscription_id": sub.id,
+            "gateway_reference": gateway_reference or "ADMIN-TRIAL",
         },
     )
     return profile, sub
