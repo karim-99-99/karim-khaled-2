@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { startApiKeepAlive } from "./api/client";
+import GoogleTagManager from "./components/GoogleTagManager";
 import ScrollToTop from "./components/ScrollToTop";
 import Seo from "./seo/Seo";
 import App from "./App";
@@ -25,6 +26,7 @@ function Root() {
     <BrowserRouter>
       <ScrollToTop />
       <Seo />
+      <GoogleTagManager />
       <AuthProvider>
         <App />
       </AuthProvider>
