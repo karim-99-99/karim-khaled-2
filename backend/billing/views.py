@@ -16,6 +16,24 @@ from .serializers import PaymentSerializer, SubscriptionSerializer
 PLAN_LABELS = {"silver": "الباقة الفضية", "gold": "الباقة الذهبية"}
 PLAN_LABELS_EN = {"silver": "Silver", "gold": "Gold"}
 DEFAULT_PLAN_DAYS = {"silver": 365, "gold": 365}
+# Public methods students may choose when payments are re-enabled (bank/card only).
+ALLOWED_STUDENT_PAYMENT_METHODS = {"card"}
+PAYMENTS_COMING_SOON_DETAIL = "جاري تفعيل هذه الخاصية قريباً"
+
+
+def student_payments_enabled() -> bool:
+    return bool(getattr(settings, "STUDENT_PAYMENTS_ENABLED", False))
+
+
+def payments_coming_soon_response():
+    return Response(
+        {
+            "detail": PAYMENTS_COMING_SOON_DETAIL,
+            "payments_enabled": False,
+            "code": "payments_coming_soon",
+        },
+        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
 
 
 def plan_days_map() -> dict:
@@ -73,6 +91,11 @@ def subscription_plans(request):
             "auto_renew": False,
             "plans": plan_catalog(),
             "gold_billing": public_gold_billing_info(),
+            "payments_enabled": student_payments_enabled(),
+            "payments_message": (
+                None if student_payments_enabled() else PAYMENTS_COMING_SOON_DETAIL
+            ),
+            "payment_methods": sorted(ALLOWED_STUDENT_PAYMENT_METHODS),
         }
     )
 
@@ -111,13 +134,23 @@ def my_subscription(request):
         .first()
     )
     billing = billing_payload(request.user)
+    payments = {
+        "payments_enabled": student_payments_enabled(),
+        "payments_message": (
+            None if student_payments_enabled() else PAYMENTS_COMING_SOON_DETAIL
+        ),
+        "payment_methods": sorted(ALLOWED_STUDENT_PAYMENT_METHODS),
+    }
     if not sub:
-        return Response({"active": False, "subscription": None, "billing": billing})
+        return Response(
+            {"active": False, "subscription": None, "billing": billing, **payments}
+        )
     return Response(
         {
             "active": True,
             "subscription": SubscriptionSerializer(sub).data,
             "billing": billing,
+            **payments,
         }
     )
 
@@ -127,6 +160,7 @@ def my_subscription(request):
 def checkout(request):
     """
     Checkout:
+    - disabled by default (STUDENT_PAYMENTS_ENABLED) → coming-soon message
     - gold + pay_mode=full → Path B full-cash invoice/offer (990)
     - otherwise legacy DEV auto-activate until live keys are used broadly
     """
@@ -134,8 +168,16 @@ def checkout(request):
     from billing.stripe_catalog import stripe_configured
     from billing.trial import billing_payload
 
+    if not student_payments_enabled():
+        return payments_coming_soon_response()
+
     plan = request.data.get("plan", "gold")
-    method = request.data.get("method", "card")
+    method = (request.data.get("method") or "card").strip()
+    if method not in ALLOWED_STUDENT_PAYMENT_METHODS:
+        return Response(
+            {"detail": "الدفع متاح عبر الحساب البنكي / البطاقة فقط"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     pay_mode = (request.data.get("pay_mode") or request.data.get("mode") or "").strip()
     if plan not in PLAN_LABELS:
         return Response({"detail": "باقة غير صحيحة"}, status=status.HTTP_400_BAD_REQUEST)
@@ -254,8 +296,8 @@ def request_my_free_trial(request):
     return Response(
         {
             "status": "trial_requested",
-            "message": "مبروك، تم تسجيل طلب الأسبوع المجاني.",
-            "next_step": "الرجاء إرسال رسالة إلى خدمة العملاء لتفعيل الاشتراك.",
+            "message": "تم تفعيل الأسبوع المجاني",
+            "next_step": "الرجاء إرسال رسالة إلى خدمة العملاء لإكمال تفعيل الاشتراك.",
             "telegram_text": TRIAL_TELEGRAM_TEXT,
             "billing": billing_payload(request.user),
         },
@@ -348,6 +390,9 @@ def open_my_installment(request):
     from billing.invoices import open_installment_invoice
     from billing.models import InstallmentInvoice, StudentBillingProfile
     from billing.trial import billing_payload
+
+    if not student_payments_enabled():
+        return payments_coming_soon_response()
 
     profile = StudentBillingProfile.objects.filter(student=request.user).first()
     if not profile:
@@ -522,6 +567,9 @@ def open_my_offer(request):
     from billing.manual_offers import open_manual_offer_invoice
     from billing.models import ManualBillingOffer
     from billing.trial import billing_payload
+
+    if not student_payments_enabled():
+        return payments_coming_soon_response()
 
     offer_id = request.data.get("offer_id") or request.data.get("id")
     try:

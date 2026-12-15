@@ -16,6 +16,7 @@ from billing.manual_offers import create_full_cash_for_student, mark_manual_offe
     GOLD_INSTALLMENT_2_DUE="2027-03-01",
     GOLD_INSTALLMENT_3_DUE="2027-04-01",
     STRIPE_SECRET_KEY="",
+    STUDENT_PAYMENTS_ENABLED=True,
 )
 class ManualBillingPathsTests(TestCase):
     def setUp(self):

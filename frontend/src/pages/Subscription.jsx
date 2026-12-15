@@ -7,11 +7,10 @@ import Price, { CurrencyLabel } from "../components/Price";
 import { PLAN_FEATURES, fetchPlans, formatPriceText } from "../utils/plans";
 
 const DEFAULT_TRIAL_TG_TEXT = "الرجاء تفعيل الاشتراك المجاني";
+const PAYMENTS_COMING_SOON = "جاري تفعيل هذه الخاصية قريباً";
 
-const METHODS = [
-  { id: "card", label: "بطاقة بنكية (مدى / فيزا / ماستركارد)" },
-  { id: "wallet", label: "محفظة إلكترونية" },
-];
+/** Bank / card only — Vodafone Cash and e-wallets removed. */
+const METHODS = [{ id: "card", label: "حساب بنكي / بطاقة (مدى · فيزا · ماستركارد)" }];
 const PLAN_AR = { gold: "الذهبية", silver: "الفضية", monthly: "شهرية", quarterly: "فصلية", yearly: "سنوية" };
 
 const STATUS_AR = {
@@ -58,6 +57,10 @@ export default function Subscription() {
   const trialRequested = Boolean(billing?.trial_requested) && !billing?.trial_active;
   const trialTgText = billing?.telegram_text || DEFAULT_TRIAL_TG_TEXT;
   const trialTgHref = telegramHref(trialTgText);
+  const paymentsEnabled =
+    state?.payments_enabled ?? catalog?.payments_enabled ?? false;
+  const paymentsMessage =
+    state?.payments_message || catalog?.payments_message || PAYMENTS_COMING_SOON;
 
   async function requestFreeTrial() {
     setTrialBusy(true);
@@ -66,6 +69,7 @@ export default function Subscription() {
       const { data } = await client.post("/subscription/trial/request/");
       if (data.billing) setState((s) => ({ ...(s || {}), billing: data.billing }));
       setTrialStep("congrats");
+      setMsg("تم تفعيل الأسبوع المجاني");
       await refreshUser();
     } catch (e) {
       setMsg(e.response?.data?.detail || "تعذّر تسجيل طلب الأسبوع المجاني");
@@ -79,6 +83,10 @@ export default function Subscription() {
   }
 
   async function checkout() {
+    if (!paymentsEnabled) {
+      setMsg(paymentsMessage);
+      return;
+    }
     if (!agreed) {
       setMsg("يلزم الموافقة على الشروط وسياسة الاسترداد قبل الدفع.");
       return;
@@ -86,7 +94,7 @@ export default function Subscription() {
     setBusy(true);
     setMsg("");
     try {
-      const body = { plan, method };
+      const body = { plan, method: "card" };
       if (plan === "gold" && payMode === "full") {
         body.pay_mode = "full";
       }
@@ -107,6 +115,10 @@ export default function Subscription() {
   }
 
   async function payInstallment(number) {
+    if (!paymentsEnabled) {
+      setMsg(paymentsMessage);
+      return;
+    }
     setInstBusy(number);
     setMsg("");
     try {
@@ -115,11 +127,11 @@ export default function Subscription() {
         window.location.href = data.pay_url;
         return;
       }
-      setMsg(data.detail || "القسط مجدول. أضف مفاتيح Stripe ثم أعد المحاولة.");
+      setMsg(data.detail || paymentsMessage);
       if (data.billing) setState((s) => ({ ...(s || {}), billing: data.billing }));
       await refreshUser();
     } catch (e) {
-      setMsg(e.response?.data?.detail || "تعذّر فتح رابط الدفع");
+      setMsg(e.response?.data?.detail || paymentsMessage);
       if (e.response?.data?.billing) {
         setState((s) => ({ ...(s || {}), billing: e.response.data.billing }));
       }
@@ -129,6 +141,10 @@ export default function Subscription() {
   }
 
   async function payOffer(offerId) {
+    if (!paymentsEnabled) {
+      setMsg(paymentsMessage);
+      return;
+    }
     setOfferBusy(offerId);
     setMsg("");
     try {
@@ -137,11 +153,11 @@ export default function Subscription() {
         window.location.href = data.pay_url;
         return;
       }
-      setMsg(data.detail || "العرض جاهز. أضف مفاتيح Stripe ثم أعد المحاولة.");
+      setMsg(data.detail || paymentsMessage);
       if (data.billing) setState((s) => ({ ...(s || {}), billing: data.billing }));
       await refreshUser();
     } catch (e) {
-      setMsg(e.response?.data?.detail || "تعذّر فتح رابط الدفع");
+      setMsg(e.response?.data?.detail || paymentsMessage);
       if (e.response?.data?.billing) {
         setState((s) => ({ ...(s || {}), billing: e.response.data.billing }));
       }
@@ -161,10 +177,10 @@ export default function Subscription() {
           {trialStep === "congrats" ? (
             <>
               <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
-                مبروك، تم الاشتراك في الأسبوع المجاني.
+                تم تفعيل الأسبوع المجاني
               </p>
               <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
-                الرجاء إرسال رسالة إلى خدمة العملاء لتفعيل الاشتراك.
+                الرجاء إرسال رسالة إلى خدمة العملاء لإكمال تفعيل الاشتراك.
               </p>
               <button type="button" className="btn btn-primary" onClick={continueToTelegram}>
                 متابعة إلى خدمة العملاء
@@ -222,13 +238,19 @@ export default function Subscription() {
         </div>
       )}
 
+      {!paymentsEnabled && (
+        <div className="banner" style={{ marginBottom: 24 }}>
+          {paymentsMessage}
+        </div>
+      )}
+
       {showInstallments && (
         <div className="card" style={{ padding: 24, marginBottom: 24 }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>أقساط الباقة الذهبية</h2>
           <p style={{ color: "var(--text-muted)", marginBottom: 16, fontSize: 14 }}>
             {billing?.billing_mode === "manual"
               ? "أقساط بمواعيد مخصصة من الإدارة"
-              : "3 دفعات × 330 ر.س · بعد التجربة ثم 1 مارس ثم 1 أبريل · ادفع من رابط الفاتورة"}
+              : "3 دفعات × 330 ر.س · بعد التجربة ثم 1 مارس ثم 1 أبريل"}
           </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {installments.map((row) => (
@@ -265,7 +287,13 @@ export default function Subscription() {
                     disabled={instBusy === row.number}
                     onClick={() => payInstallment(row.number)}
                   >
-                    {instBusy === row.number ? "…" : row.hosted_invoice_url ? "ادفع الآن" : "تجهيز رابط الدفع"}
+                    {instBusy === row.number
+                      ? "…"
+                      : paymentsEnabled
+                        ? row.hosted_invoice_url
+                          ? "ادفع الآن"
+                          : "تجهيز رابط الدفع"
+                        : "قريباً"}
                   </button>
                 )}
               </div>
@@ -275,7 +303,13 @@ export default function Subscription() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => setPayMode(payMode === "full" ? "installments" : "full")}
+              onClick={() => {
+                if (!paymentsEnabled) {
+                  setMsg(paymentsMessage);
+                  return;
+                }
+                setPayMode(payMode === "full" ? "installments" : "full");
+              }}
             >
               {payMode === "full" ? "العودة للأقساط" : "أو ادفع كامل 990 ر.س دفعة واحدة"}
             </button>
@@ -326,9 +360,11 @@ export default function Subscription() {
                   >
                     {offerBusy === row.id
                       ? "…"
-                      : row.hosted_invoice_url
-                        ? "ادفع الآن"
-                        : "تجهيز رابط الدفع"}
+                      : paymentsEnabled
+                        ? row.hosted_invoice_url
+                          ? "ادفع الآن"
+                          : "تجهيز رابط الدفع"
+                        : "قريباً"}
                   </button>
                 ) : null}
               </div>
@@ -399,10 +435,14 @@ export default function Subscription() {
 
           {payMode === "full" || plan !== "gold" || !showInstallments ? (
             <>
-              <p style={{ marginBottom: 12, fontWeight: 600 }}>بوابة الدفع</p>
+              <p style={{ marginBottom: 12, fontWeight: 600 }}>طريقة الدفع</p>
               <div className="filter-row">
                 {METHODS.map((m) => (
-                  <span key={m.id} className={`chip ${method === m.id ? "active" : ""}`} onClick={() => setMethod(m.id)}>
+                  <span
+                    key={m.id}
+                    className={`chip ${method === m.id ? "active" : ""}`}
+                    onClick={() => setMethod(m.id)}
+                  >
                     {m.label}
                   </span>
                 ))}
@@ -442,8 +482,8 @@ export default function Subscription() {
                     <strong dir="ltr">{BUSINESS.statementDescriptor}</strong>
                   </div>
                   <p className="checkout-summary__note">
-                    الأسعار شاملة الضرائب المطبقة. الدفع آمن عبر {BUSINESS.paymentProcessor} ولا نخزّن
-                    بيانات بطاقتك. لا استرداد نقدي بعد انتهاء التجربة المجانية، والأقساط المدفوعة غير
+                    الأسعار شاملة الضرائب المطبقة. الدفع عبر الحساب البنكي / البطاقة فقط.
+                    لا استرداد نقدي بعد انتهاء التجربة المجانية، والأقساط المدفوعة غير
                     قابلة للاسترجاع — التفاصيل في{" "}
                     <Link to="/refund-policy">سياسة الاسترداد</Link>.
                   </p>
@@ -466,13 +506,15 @@ export default function Subscription() {
               >
                 {busy
                   ? "…"
-                  : selected
-                    ? plan === "gold" && payMode === "installments"
-                      ? `ادفع ${formatPriceText(selected.installment_amount || 330, selected.currency)} للقسط`
-                      : plan === "gold" && payMode === "full"
-                      ? `ادفع ${formatPriceText(selected.price, selected.currency)} كاملًا`
-                      : `ادفع ${formatPriceText(selected.price, selected.currency)} واشترك`
-                    : "إتمام الدفع والاشتراك"}
+                  : !paymentsEnabled
+                    ? "قريباً — جاري تفعيل الدفع"
+                    : selected
+                      ? plan === "gold" && payMode === "installments"
+                        ? `ادفع ${formatPriceText(selected.installment_amount || 330, selected.currency)} للقسط`
+                        : plan === "gold" && payMode === "full"
+                        ? `ادفع ${formatPriceText(selected.price, selected.currency)} كاملًا`
+                        : `ادفع ${formatPriceText(selected.price, selected.currency)} واشترك`
+                      : "إتمام الدفع والاشتراك"}
               </button>
             </>
           ) : null}
