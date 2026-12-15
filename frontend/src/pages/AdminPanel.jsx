@@ -131,14 +131,18 @@ function TrialActivateFields({
 
 function MarketingSeatsCard() {
   const [seats, setSeats] = useState(7);
+  const [gtmId, setGtmId] = useState("");
   const [msg, setMsg] = useState("");
   useEffect(() => {
     client
       .get("/admin/marketing-seats/")
-      .then((res) => setSeats(Number(res.data.seats_left)))
+      .then((res) => {
+        setSeats(Number(res.data.seats_left));
+        setGtmId(res.data.gtm_container_id || "");
+      })
       .catch(() => {});
   }, []);
-  async function save() {
+  async function saveSeats() {
     setMsg("");
     try {
       const { data } = await client.patch("/admin/marketing-seats/", { seats_left: seats });
@@ -146,6 +150,22 @@ function MarketingSeatsCard() {
       setMsg("تم حفظ عدد المقاعد");
     } catch (e) {
       setMsg(e.response?.data?.detail || "تعذّر الحفظ");
+    }
+  }
+  async function saveGtm() {
+    setMsg("");
+    try {
+      const { data } = await client.patch("/admin/marketing-seats/", {
+        gtm_container_id: gtmId.trim(),
+      });
+      setGtmId(data.gtm_container_id || "");
+      setMsg(
+        data.gtm_container_id
+          ? "تم حفظ معرّف Google Tag Manager — أضف البيكسل من داخل GTM"
+          : "تم إيقاف GTM (الحقل فارغ)"
+      );
+    } catch (e) {
+      setMsg(e.response?.data?.detail || "تعذّر حفظ GTM");
     }
   }
   return (
@@ -164,11 +184,30 @@ function MarketingSeatsCard() {
           onChange={(e) => setSeats(e.target.value)}
           style={{ width: 80 }}
         />
-        <button type="button" className="btn btn-primary btn-sm" onClick={save}>
-          حفظ
+        <button type="button" className="btn btn-primary btn-sm" onClick={saveSeats}>
+          حفظ المقاعد
         </button>
-        {msg ? <span>{msg}</span> : null}
       </div>
+
+      <b style={{ display: "block", marginTop: 18 }}>Google Tag Manager (بيكسل الإعلانات)</b>
+      <p style={{ color: "var(--text-muted)", margin: "6px 0 10px", fontSize: 14 }}>
+        ضع معرّف الحاوية مثل <span dir="ltr">GTM-XXXXXXX</span> ثم أضف بيكسل Meta / TikTok /
+        Google Ads من داخل Google Tag Manager — بدون تعديل كود الموقع.
+      </p>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          className="form-control"
+          dir="ltr"
+          placeholder="GTM-XXXXXXX"
+          value={gtmId}
+          onChange={(e) => setGtmId(e.target.value)}
+          style={{ minWidth: 200, maxWidth: 280 }}
+        />
+        <button type="button" className="btn btn-primary btn-sm" onClick={saveGtm}>
+          حفظ GTM
+        </button>
+      </div>
+      {msg ? <p style={{ marginTop: 10 }}>{msg}</p> : null}
     </div>
   );
 }

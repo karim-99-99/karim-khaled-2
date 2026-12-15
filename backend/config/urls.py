@@ -81,6 +81,7 @@ from core.views import (
     home_free_content,
     marketing_seats,
     next_session,
+    public_site_tracking,
     teacher_assignments,
     teacher_student_analytics,
     time_rules_snapshot,
@@ -139,6 +140,7 @@ api_patterns = [
     # Public / video
     path("health/", health),
     path("public/landing-stats/", landing_stats),
+    path("public/site-tracking/", public_site_tracking),
     path("admin/marketing-seats/", marketing_seats),
     path("home/free-content/", home_free_content),
     path("home/next-session/", next_session),

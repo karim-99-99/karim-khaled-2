@@ -351,16 +351,50 @@ def teacher_student_analytics(request, student_id):
     )
 
 
+def _marketing_payload(cfg):
+    return {
+        "seats_left": cfg.seats_left,
+        "capacity": 10,
+        "gtm_container_id": cfg.gtm_container_id or "",
+    }
+
+
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAdmin])
 def marketing_seats(request):
+    """Admin marketing settings: landing seats + Google Tag Manager id."""
+    from core.models import normalize_gtm_container_id
+
     cfg = MarketingConfig.load()
     if request.method == "PATCH":
-        raw = request.data.get("seats_left")
-        try:
-            cfg.seats_left = int(raw)
-        except (TypeError, ValueError):
-            return Response({"detail": "رقم من 0 إلى 10"}, status=status.HTTP_400_BAD_REQUEST)
+        if "seats_left" in request.data:
+            raw = request.data.get("seats_left")
+            try:
+                cfg.seats_left = int(raw)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "رقم من 0 إلى 10"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        if "gtm_container_id" in request.data:
+            try:
+                cfg.gtm_container_id = normalize_gtm_container_id(
+                    request.data.get("gtm_container_id")
+                )
+            except ValueError as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         cfg.save()
         cfg.refresh_from_db()
-    return Response({"seats_left": cfg.seats_left, "capacity": 10})
+    return Response(_marketing_payload(cfg))
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def public_site_tracking(request):
+    """Public tracking config for the SPA (GTM container id only)."""
+    cfg = MarketingConfig.load()
+    return Response(
+        {
+            "gtm_container_id": cfg.gtm_container_id or "",
+        }
+    )
