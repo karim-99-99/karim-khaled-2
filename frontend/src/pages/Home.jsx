@@ -264,9 +264,24 @@ export default function Home() {
 
   const billing = user?.billing;
   const payReminder = Boolean(billing?.needs_first_payment);
+  const onFreeWeek = Boolean(showStudentDash && billing?.trial_active);
 
   return (
     <div className={showStudentDash ? "dash-exact" : "home-page home-page--dash"}>
+      {onFreeWeek ? (
+        <div className="trial-home-strip" role="status">
+          <div className="trial-home-strip__badge">الاشتراك المجاني</div>
+          <p className="trial-home-strip__lead">أنت الآن على الاشتراك المجاني.</p>
+          <ul className="trial-home-strip__list">
+            <li>يمكنك مشاهدة شرح المعلمين المسجّل للحصة الأولى لكل مادة.</li>
+            <li>يمكنك حل تجميعات الفصل الأول لكل مادة.</li>
+            <li>سيتم التواصل معك لتحديد المواعيد الخاصة بك في الحصص المباشرة مع المعلمين.</li>
+          </ul>
+          <Link className="trial-home-strip__link" to="/courses">
+            ادخل الدورات ←
+          </Link>
+        </div>
+      ) : null}
       {showStudentDash && payReminder ? (
         <div className="banner" style={{ marginBottom: 16 }}>
           يجب دفع القسط الأول من الاشتراك الذهبي (330 ر.س)
