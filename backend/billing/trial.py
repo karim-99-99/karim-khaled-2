@@ -74,6 +74,7 @@ def billing_payload(user) -> dict | None:
             "trial_ends_at": None,
             "trial_active": False,
             "trial_ended": False,
+            "first_lesson_only": True,
             "needs_first_payment": False,
             "installment_1_due": None,
             "installment_2_due": None,
@@ -146,6 +147,8 @@ def billing_payload(user) -> dict | None:
         "trial_ends_at": profile.trial_ends_at.isoformat() if profile.trial_ends_at else None,
         "trial_active": trial_active,
         "trial_ended": trial_ended,
+        # During free week (before installment 1): first lesson videos/materials only.
+        "first_lesson_only": bool(trial_active and not paid1),
         "needs_first_payment": remind and not paid1,
         "installment_1_due": profile.installment_1_due.isoformat()
         if profile.installment_1_due
