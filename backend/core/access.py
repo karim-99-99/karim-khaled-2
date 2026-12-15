@@ -5,9 +5,53 @@ subscribes themselves — they may browse the site but only the first lesson
 of each subject, and that lesson is complete: foundation, homework, and
 collections. Later lessons stay locked. FREE_TIER_QUESTION_LIMIT still caps
 teacher tests, which are not part of the free first lesson.
+
+Active free-week trial (before installment 1 is paid) is also limited to the
+first lesson per subject: videos + educational materials (same preview gate).
 """
 
 from django.conf import settings
+from django.utils import timezone
+
+
+def _billing_profile(user):
+    if user is None:
+        return None
+    profile = getattr(user, "billing_profile", None)
+    if profile is not None:
+        return profile
+    try:
+        from billing.models import StudentBillingProfile
+
+        profile = StudentBillingProfile.objects.filter(student_id=user.id).first()
+        if profile is not None:
+            try:
+                user.billing_profile = profile
+            except Exception:
+                pass
+        return profile
+    except Exception:
+        return None
+
+
+def student_on_free_trial_preview(user) -> bool:
+    """
+    True while the student's free week is active and installment 1 is unpaid.
+    Content stays at first-lesson preview (videos + materials) until they pay.
+    """
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if not getattr(user, "is_student", False):
+        return False
+    profile = _billing_profile(user)
+    if profile is None:
+        return False
+    if profile.installment_1_paid_at:
+        return False
+    if not profile.trial_started_at or not profile.trial_ends_at:
+        return False
+    now = timezone.now()
+    return profile.trial_started_at <= now < profile.trial_ends_at
 
 
 def user_has_full_content_access(user) -> bool:
@@ -15,6 +59,8 @@ def user_has_full_content_access(user) -> bool:
         return False
     if getattr(user, "is_teacher", False) or getattr(user, "is_admin_role", False):
         return True
+    if student_on_free_trial_preview(user):
+        return False
     return bool(getattr(user, "has_active_subscription", False))
 
 

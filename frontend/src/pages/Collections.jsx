@@ -40,7 +40,10 @@ export default function Collections() {
   const [doneSubs, setDoneSubs] = useState([]);
 
   const canEdit = canEditSubject(user, subjectId);
-  const freeTier = user?.role === "student" && !user?.has_active_subscription;
+  const firstLessonOnly =
+    user?.role === "student" &&
+    (Boolean(user?.billing?.first_lesson_only) || !user?.has_active_subscription);
+  const freeTier = firstLessonOnly;
 
   const subsByLesson = useMemo(() => {
     const map = {};
@@ -334,7 +337,9 @@ export default function Collections() {
 
       {freeTier && (
         <div className="banner" style={{ marginBottom: 16 }}>
-          الحصة الأولى مفتوحة بالكامل بكل أسئلة التجميع. باقي الحصص تحتاج تفعيل الحساب.{" "}
+          {user?.billing?.trial_active || user?.billing?.first_lesson_only
+            ? "خلال الأسبوع المجاني: أول درس في كل مادة فقط."
+            : "الحصة الأولى مفتوحة بالكامل بكل أسئلة التجميع. باقي الحصص تحتاج تفعيل الحساب."}{" "}
           <Link to="/subscription">اشترك الآن</Link>
         </div>
       )}

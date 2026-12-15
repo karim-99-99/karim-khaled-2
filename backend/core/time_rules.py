@@ -267,10 +267,12 @@ def taken_lesson_count_for_subject(user, subject_id, now=None) -> int:
 def is_lesson_unlocked(user, lesson, now=None) -> bool:
     """
     Silver: always True.
+    Free-week trial (unpaid): first lesson / free-preview only — no schedule unlocks.
     Gold: True once the Nth foundation class for that subject has started
     (N = lesson.order_number), or lesson FK session has started.
     Admin may grant a per-student LessonManualUnlock (required #11).
     """
+    from core.access import lesson_is_free_preview, student_on_free_trial_preview
     from core.plans import is_gold_student, is_silver_student
 
     if user is None or not getattr(user, "is_authenticated", False):
@@ -279,6 +281,9 @@ def is_lesson_unlocked(user, lesson, now=None) -> bool:
         return True
     if not getattr(user, "is_student", False):
         return True
+    if student_on_free_trial_preview(user):
+        # Trial week: only the first lesson (videos + materials), ignore schedule.
+        return lesson_is_free_preview(lesson)
     if is_silver_student(user):
         return True
     if not is_gold_student(user):
@@ -338,6 +343,7 @@ def is_lesson_unlocked(user, lesson, now=None) -> bool:
 
 def lesson_is_schedule_locked(user, lesson, now=None) -> bool:
     """Inverse of is_lesson_unlocked for gold students."""
+    from core.access import student_on_free_trial_preview
     from core.plans import is_gold_student, is_silver_student
 
     if user is None or not getattr(user, "is_authenticated", False):
@@ -345,6 +351,9 @@ def lesson_is_schedule_locked(user, lesson, now=None) -> bool:
     if getattr(user, "is_teacher", False) or getattr(user, "is_admin_role", False):
         return False
     if not getattr(user, "is_student", False):
+        return False
+    # Trial preview uses is_locked (first lesson only), not schedule locks.
+    if student_on_free_trial_preview(user):
         return False
     if is_silver_student(user) or not is_gold_student(user):
         return False

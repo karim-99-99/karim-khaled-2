@@ -25,7 +25,10 @@ export default function Lessons() {
   const [busy, setBusy] = useState(false);
 
   const canEdit = canEditSubject(user, subjectId);
-  const freeTier = user?.role === "student" && !user?.has_active_subscription;
+  const firstLessonOnly =
+    user?.role === "student" &&
+    (Boolean(user?.billing?.first_lesson_only) || !user?.has_active_subscription);
+  const freeTier = firstLessonOnly;
 
   function load() {
     client.get(`/subjects/${subjectId}/lessons/`).then((res) => {
@@ -152,7 +155,9 @@ export default function Lessons() {
 
       {freeTier && (
         <div className="banner" style={{ marginBottom: 16 }}>
-          الحصة الأولى مفتوحة بالكامل: التأسيس والواجب. باقي الحصص تحتاج تفعيل الحساب.
+          {user?.billing?.trial_active || user?.billing?.first_lesson_only
+            ? "خلال الأسبوع المجاني: أول درس في كل مادة فقط (فيديوهات والمادة التعليمية)."
+            : "الحصة الأولى مفتوحة بالكامل: التأسيس والواجب. باقي الحصص تحتاج تفعيل الحساب."}
         </div>
       )}
       {msg && <div className="banner" style={{ marginBottom: 12 }}>{msg}</div>}
