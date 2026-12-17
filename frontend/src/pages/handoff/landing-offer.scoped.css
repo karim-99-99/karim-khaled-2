@@ -47,8 +47,8 @@
 
 .handoff-landing{
   margin:0;
-  background:#fff;
+  background:linear-gradient(160deg, #eef4fb 0%, #f7f9fc 55%, #eaf4fb 100%);
   width:100%;
   overflow-x:clip;
 }
-.handoff-landing img{max-width:100%}
+.handoff-landing img{max-width:100%;background:transparent}

@@ -68,7 +68,7 @@ export default function useSubjectSkin(subjectId) {
     subjectName: subject?.name || "…",
     key,
     theme,
-    logo: theme?.logo || "/maram-real.png",
+    logo: theme?.logo || "/maram-real.png?v=4",
     skin,
   };
 }

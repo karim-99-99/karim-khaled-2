@@ -93,10 +93,10 @@ const OFFER_POINTS = [
 ];
 
 const SUBJECTS = [
-  { cls: "s-math", logo: "/subjects/math.png", title: "المنطق الرياضي والهندسة" },
-  { cls: "s-phys", logo: "/subjects/physics.png", title: "علم الفيزياء" },
-  { cls: "s-chem", logo: "/subjects/chem.png", title: "مقدمة في علم الكيمياء" },
-  { cls: "s-bio", logo: "/subjects/bio.png", title: "مقدمة في علم الأحياء" },
+  { cls: "s-math", logo: "/subjects/math.png?v=4", title: "المنطق الرياضي والهندسة" },
+  { cls: "s-phys", logo: "/subjects/physics.png?v=4", title: "علم الفيزياء" },
+  { cls: "s-chem", logo: "/subjects/chem.png?v=4", title: "مقدمة في علم الكيمياء" },
+  { cls: "s-bio", logo: "/subjects/bio.png?v=4", title: "مقدمة في علم الأحياء" },
 ];
 
 export default function LandingExact({ ctaTo = "/register", courseTo = "/login" }) {

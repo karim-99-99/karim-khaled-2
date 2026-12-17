@@ -528,7 +528,7 @@ export default function Home() {
             ))}
           </section>
           <div className="final">
-            <img src="/maram-real.png" alt="" />
+            <img src="/maram-real.png?v=4" alt="" />
             <div className="txt">
               <h2>دورة المراجعة النهائية</h2>
               <p>مراجعة شاملة لكل المواد قبل اختبار التحصيلي</p>
