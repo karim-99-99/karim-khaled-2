@@ -1,6 +1,6 @@
 /** Subject themes — CSS-only skin (same routes, different data-subject). */
 
-export const DEFAULT_LOGO = "/maram-real.png";
+export const DEFAULT_LOGO = "/maram-real.png?v=4";
 
 const LOCK_KEY = "zad_locked_subject_theme";
 export const SUBJECT_THEME_EVENT = "zad-subject-theme";
@@ -9,7 +9,7 @@ export const SUBJECT_THEMES = {
   math: {
     key: "math",
     label: "رياضيات",
-    logo: "/subjects/math.png",
+    logo: "/subjects/math.png?v=4",
     color: "var(--math-c)",
     dark: "var(--math-dark)",
     soft: "var(--math-light)",
@@ -18,7 +18,7 @@ export const SUBJECT_THEMES = {
   physics: {
     key: "physics",
     label: "فيزياء",
-    logo: "/subjects/physics.png",
+    logo: "/subjects/physics.png?v=4",
     color: "var(--physics-c)",
     dark: "var(--physics-dark)",
     soft: "var(--physics-light)",
@@ -27,7 +27,7 @@ export const SUBJECT_THEMES = {
   chem: {
     key: "chem",
     label: "كيمياء",
-    logo: "/subjects/chem.png",
+    logo: "/subjects/chem.png?v=4",
     color: "var(--chem-c)",
     dark: "var(--chem-dark)",
     soft: "var(--chem-light)",
@@ -36,7 +36,7 @@ export const SUBJECT_THEMES = {
   bio: {
     key: "bio",
     label: "أحياء",
-    logo: "/subjects/bio.png",
+    logo: "/subjects/bio.png?v=4",
     color: "var(--bio-c)",
     dark: "var(--bio-dark)",
     soft: "var(--bio-light)",
