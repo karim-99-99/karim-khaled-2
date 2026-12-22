@@ -25,8 +25,8 @@ class MarketingConfig(models.Model):
     gtm_container_id = models.CharField(
         max_length=32,
         blank=True,
-        default="",
-        help_text="Google Tag Manager container id, e.g. GTM-XXXXXXX",
+        default="GTM-PW3P48M8",
+        help_text="Google Tag Manager container id, e.g. GTM-PW3P48M8",
     )
 
     def save(self, *args, **kwargs):

@@ -23,10 +23,10 @@ class GoogleTagManagerConfigTests(TestCase):
         with self.assertRaises(ValueError):
             normalize_gtm_container_id("not valid!")
 
-    def test_public_site_tracking_empty_by_default(self):
+    def test_public_site_tracking_uses_maram_container_by_default(self):
         res = self.client.get("/api/public/site-tracking/")
         self.assertEqual(res.status_code, 200, res.data)
-        self.assertEqual(res.data["gtm_container_id"], "")
+        self.assertEqual(res.data["gtm_container_id"], "GTM-PW3P48M8")
 
     def test_admin_can_set_and_clear_gtm(self):
         self.client.force_authenticate(user=self.admin)

@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { startApiKeepAlive } from "./api/client";
 import GoogleTagManager from "./components/GoogleTagManager";
+import PurchaseTracker from "./components/PurchaseTracker";
 import ScrollToTop from "./components/ScrollToTop";
 import Seo from "./seo/Seo";
 import App from "./App";
@@ -28,6 +29,7 @@ function Root() {
       <Seo />
       <GoogleTagManager />
       <AuthProvider>
+        <PurchaseTracker />
         <App />
       </AuthProvider>
     </BrowserRouter>

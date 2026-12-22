@@ -49,6 +49,45 @@ def plan_price(plan) -> Decimal:
         return Decimal("0.00")
 
 
+def successful_purchase_events(user):
+    """Paid orders the browser can report as a GTM purchase event."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return []
+    currency = getattr(settings, "SUBSCRIPTION_CURRENCY", "SAR")
+    rows = (
+        Payment.objects.filter(student=user, status=Payment.Status.SUCCESS)
+        .exclude(method=Payment.Method.TRIAL)
+        .exclude(amount__lte=0)
+        .order_by("-paid_at", "-id")[:20]
+    )
+    events = []
+    for payment in rows:
+        events.append(
+            {
+                "transaction_id": str(payment.id),
+                "value": float(payment.amount),
+                "currency": currency,
+                "plan": payment.plan,
+                "plan_name": PLAN_LABELS.get(payment.plan, payment.plan),
+                "paid_at": payment.paid_at.isoformat() if payment.paid_at else None,
+            }
+        )
+    return events
+
+
+def purchase_event_payload(payment):
+    if payment is None:
+        return None
+    return {
+        "transaction_id": str(payment.id),
+        "value": float(payment.amount),
+        "currency": getattr(settings, "SUBSCRIPTION_CURRENCY", "SAR"),
+        "plan": payment.plan,
+        "plan_name": PLAN_LABELS.get(payment.plan, payment.plan),
+        "paid_at": payment.paid_at.isoformat() if payment.paid_at else None,
+    }
+
+
 def plan_catalog():
     """Public price list: what the student pays, in which currency, for how long."""
     from billing.stripe_catalog import (
@@ -140,6 +179,7 @@ def my_subscription(request):
             None if student_payments_enabled() else PAYMENTS_COMING_SOON_DETAIL
         ),
         "payment_methods": sorted(ALLOWED_STUDENT_PAYMENT_METHODS),
+        "successful_payments": successful_purchase_events(request.user),
     }
     if not sub:
         return Response(
@@ -209,12 +249,18 @@ def checkout(request):
         reference="DEV-AUTO",
         amount=plan_price(plan),
     )
+    payment = (
+        Payment.objects.filter(student=request.user, subscription=sub)
+        .order_by("-id")
+        .first()
+    )
     return Response(
         {
             "status": "activated",
             "note": "تم التفعيل تلقائياً (وضع التطوير). اربط بوابة الدفع لاحقاً.",
             "subscription": SubscriptionSerializer(sub).data,
             "billing": billing_payload(request.user),
+            "purchase": purchase_event_payload(payment),
         },
         status=201,
     )

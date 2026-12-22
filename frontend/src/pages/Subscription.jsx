@@ -5,6 +5,12 @@ import { useAuth } from "../auth/AuthContext";
 import { BUSINESS } from "../legal/business";
 import Price, { CurrencyLabel } from "../components/Price";
 import { PLAN_FEATURES, fetchPlans, formatPriceText } from "../utils/plans";
+import {
+  markCheckoutStarted,
+  trackBeginCheckout,
+  trackPurchase,
+  trackSignUp,
+} from "../analytics/dataLayer";
 
 const PAYMENTS_COMING_SOON = "جاري تفعيل هذه الخاصية قريباً";
 
@@ -34,7 +40,7 @@ const STATUS_AR = {
 };
 
 export default function Subscription() {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [state, setState] = useState(null);
   const [catalog, setCatalog] = useState(null);
@@ -58,6 +64,10 @@ export default function Subscription() {
       .catch(() => setCatalog({ plans: [], currency: "" }));
   }, []);
 
+  useEffect(() => {
+    trackBeginCheckout({ value: 990, currency: "SAR" });
+  }, []);
+
   const plans = catalog?.plans || [];
   const selected = plans.find((p) => p.id === plan) || null;
   const billing = state?.billing;
@@ -76,7 +86,15 @@ export default function Subscription() {
     setTrialBusy(true);
     setMsg("");
     try {
+      const alreadyOnTrial = Boolean(user?.billing?.trial_active);
       const { data } = await client.post("/subscription/trial/request/");
+      if (!alreadyOnTrial) {
+        trackSignUp({
+          email: user?.email,
+          phone: user?.phone,
+          userId: user?.id,
+        });
+      }
       if (data.billing) {
         setState((s) => ({
           ...(s || {}),
@@ -114,8 +132,16 @@ export default function Subscription() {
       }
       const { data } = await client.post("/subscription/checkout/", body);
       if (data.pay_url) {
+        markCheckoutStarted();
         window.location.href = data.pay_url;
         return;
+      }
+      if (data.purchase) {
+        trackPurchase({
+          ...data.purchase,
+          user_email: user?.email,
+          user_phone: user?.phone,
+        });
       }
       setMsg(data.note || "تم التفعيل");
       if (data.billing) setState((s) => ({ ...(s || {}), billing: data.billing }));
@@ -138,6 +164,7 @@ export default function Subscription() {
     try {
       const { data } = await client.post("/subscription/installments/open/", { number });
       if (data.pay_url) {
+        markCheckoutStarted();
         window.location.href = data.pay_url;
         return;
       }
@@ -164,6 +191,7 @@ export default function Subscription() {
     try {
       const { data } = await client.post("/subscription/offers/open/", { offer_id: offerId });
       if (data.pay_url) {
+        markCheckoutStarted();
         window.location.href = data.pay_url;
         return;
       }
