@@ -198,7 +198,7 @@ function MarketingSeatsCard() {
         <input
           className="form-control"
           dir="ltr"
-          placeholder="GTM-XXXXXXX"
+          placeholder="GTM-PW3P48M8"
           value={gtmId}
           onChange={(e) => setGtmId(e.target.value)}
           style={{ minWidth: 200, maxWidth: 280 }}
