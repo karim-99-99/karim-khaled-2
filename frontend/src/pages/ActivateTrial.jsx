@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import client from "../api/client";
 import { needsTrialActivation } from "../auth/postAuth";
 import { useAuth } from "../auth/AuthContext";
+import { trackSignUp } from "../analytics/dataLayer";
 import bodyHtml from "./handoff/activate-trial.body.html?raw";
 import "./handoff/activate-trial.scoped.css";
 
@@ -43,8 +44,16 @@ export default function ActivateTrial() {
       setBusy(true);
       setErr("");
       try {
+        const alreadyOnTrial = Boolean(user?.billing?.trial_active);
         await client.post("/subscription/trial/request/");
-        await refreshUser();
+        const refreshed = await refreshUser();
+        if (!alreadyOnTrial) {
+          trackSignUp({
+            email: refreshed?.email || user?.email,
+            phone: refreshed?.phone || user?.phone,
+            userId: refreshed?.id || user?.id,
+          });
+        }
         setJustActivated(true);
         setModalOpen(true);
       } catch (ex) {

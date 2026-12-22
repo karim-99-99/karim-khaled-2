@@ -7,6 +7,7 @@ import HandoffLanding from "../components/HandoffLanding";
 import { getSubjectTheme, resolveSubjectKey, subjectClass } from "../theme/subjects";
 import { formatSessionWhen, sessionDisplayTitle, sessionTeacherName, toArabicDigits, effectiveSessionStatus } from "../utils/sessionDate";
 import { joinLiveSession } from "../utils/joinLiveSession";
+import { markCheckoutStarted } from "../analytics/dataLayer";
 import "../styles/dash-exact.css";
 
 function dotClass(key) {
@@ -289,7 +290,14 @@ export default function Home() {
           {billing?.trial_ended ? " · انتهت التجربة المجانية" : " · قرب انتهاء التجربة"}
           .{" "}
           {billing?.pay_url ? (
-            <a href={billing.pay_url} target="_blank" rel="noreferrer">ادفع الآن ←</a>
+            <a
+              href={billing.pay_url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => markCheckoutStarted()}
+            >
+              ادفع الآن ←
+            </a>
           ) : (
             <Link to="/subscription">الذهاب للدفع ←</Link>
           )}

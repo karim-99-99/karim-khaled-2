@@ -25,13 +25,16 @@ export default function Privacy() {
             <li>
               We use the data to provide the service, personalise study plans, show a
               name watermark on videos (anti-piracy), process payments and refunds,
-              provide support and meet legal obligations. We do not sell personal
-              data.
+              provide support, measure advertising conversions through Google Tag
+              Manager when campaigns are active, and meet legal obligations. We do
+              not sell personal data.
             </li>
             <li>
               Processors: Stripe (payments), Vercel and Render (hosting), Neon
               (database), Bunny Stream (video), BiggerBlueButton (live classes),
-              Telegram (optional sign-in).
+              Telegram (optional sign-in), and advertising tags loaded through
+              Google Tag Manager (for example Google Ads, Meta, or TikTok) when
+              those campaigns are active.
             </li>
             <li>
               You can access, correct or delete your data by emailing{" "}
@@ -88,7 +91,10 @@ export default function Privacy() {
           <li>إشعارك بمواعيد الحصص والتحديثات المهمة للخدمة.</li>
           <li>الالتزام بالمتطلبات القانونية والمحاسبية.</li>
         </ul>
-        <p>لا نبيع بياناتك الشخصية ولا نستخدمها لإعلانات طرف ثالث.</p>
+        <p>
+          لا نبيع بياناتك الشخصية. عند تشغيل حملات إعلانية قد نشارك مع منصات الإعلان
+          أحداث التحويل اللازمة لقياس التسجيل والدفع، عبر Google Tag Manager.
+        </p>
       </LegalSection>
 
       <LegalSection title="٤. مع من نشارك البيانات">
@@ -106,6 +112,12 @@ export default function Privacy() {
           <li><strong>Bunny Stream</strong> لبث الفيديوهات بروابط محمية.</li>
           <li><strong>BiggerBlueButton</strong> لعقد الحصص المباشرة وتسجيلها.</li>
           <li><strong>Telegram</strong> عند اختيارك تسجيل الدخول عبره.</li>
+          <li>
+            <strong>Google Tag Manager</strong> ومنصات الإعلان المرتبطة به (مثل Google
+            وMeta وTikTok) لقياس زيارات الحملات والتحويلات: تفعيل الأسبوع المجاني، فتح
+            صفحة الدفع، وإتمام الدفع. قد يُرسل البريد ورقم الجوال مع حدث التحويل حتى
+            تُطابق المنصة الإعلان بالنتيجة.
+          </li>
           <li>المدرس والمدير داخل المنصة يرون اسمك ونتائجك وحضورك ضمن مجموعتك فقط.</li>
           <li>الجهات الرسمية عند وجود التزام قانوني.</li>
         </ul>
@@ -145,8 +157,9 @@ export default function Privacy() {
 
       <LegalSection title="٩. ملفات تعريف الارتباط والتخزين المحلي">
         <p>
-          نستخدم التخزين المحلي في المتصفح لحفظ جلسة تسجيل الدخول وتفضيلات العرض فقط.
-          لا نستخدم ملفات تتبع إعلانية.
+          نستخدم التخزين المحلي في المتصفح لحفظ جلسة تسجيل الدخول وتفضيلات العرض،
+          ولمنع تكرار أحداث التحويل الإعلانية. عند تفعيل Google Tag Manager قد تُستخدم
+          ملفات تعريف ارتباط وتقنيات مشابهة من Google ومنصات الإعلان لقياس الحملات.
         </p>
       </LegalSection>
 

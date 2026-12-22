@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import client from "../api/client";
+import { ensureDataLayer } from "../analytics/dataLayer";
 
 const ENV_GTM = (import.meta.env.VITE_GTM_ID || "").trim().toUpperCase();
 
@@ -16,14 +17,18 @@ function injectGtm(containerId) {
   if (typeof document === "undefined" || !containerId) return;
   if (document.getElementById("maram-gtm-script")) return;
 
-  window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+  ensureDataLayer().push({ "gtm.start": Date.now(), event: "gtm.js" });
 
   const script = document.createElement("script");
   script.id = "maram-gtm-script";
   script.async = true;
   script.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(containerId)}`;
-  document.head.appendChild(script);
+  const firstScript = document.getElementsByTagName("script")[0];
+  if (firstScript?.parentNode) {
+    firstScript.parentNode.insertBefore(script, firstScript);
+  } else {
+    document.head.appendChild(script);
+  }
 
   if (!document.getElementById("maram-gtm-noscript")) {
     const noscript = document.createElement("noscript");

@@ -85,6 +85,15 @@ class SubscriptionPricingTests(TestCase):
         self.assertEqual(payment.amount, Decimal("190.00"))
         self.assertEqual(payment.plan, "silver")
         self.assertEqual(payment.status, Payment.Status.SUCCESS)
+        self.assertEqual(res.data["purchase"]["transaction_id"], str(payment.id))
+        self.assertEqual(res.data["purchase"]["value"], 190.0)
+        self.assertEqual(res.data["purchase"]["currency"], "SAR")
+        self.assertEqual(res.data["purchase"]["plan_name"], "الباقة الفضية")
+
+        mine = self.client.get("/api/subscription/")
+        self.assertEqual(mine.status_code, 200, mine.data)
+        ids = [row["transaction_id"] for row in mine.data["successful_payments"]]
+        self.assertIn(str(payment.id), ids)
 
     @override_settings(STUDENT_PAYMENTS_ENABLED=True)
     def test_wallet_method_rejected(self):

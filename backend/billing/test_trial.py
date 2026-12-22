@@ -51,6 +51,9 @@ class FreeTrialActivationTests(TestCase):
                 student=self.student, gateway_reference="SELF-TRIAL"
             ).exists()
         )
+        mine = self.client.get("/api/subscription/")
+        self.assertEqual(mine.status_code, 200, mine.data)
+        self.assertEqual(mine.data["successful_payments"], [])
         # Idempotent second press while trial is active.
         res2 = self.client.post("/api/subscription/trial/request/", {}, format="json")
         self.assertEqual(res2.status_code, 201, res2.data)
