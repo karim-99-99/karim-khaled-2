@@ -1953,6 +1953,9 @@ function GroupsTab() {
   }
 
   async function addTeacher(replaceExisting = false) {
+    // Button clicks pass the event as the first argument. Only an explicit
+    // true means "replace the current teacher for this subject".
+    const replace = replaceExisting === true;
     if (!teacherId) {
       setMsg("اختر المدرس");
       return;
@@ -1973,16 +1976,16 @@ function GroupsTab() {
       const { data } = await client.post(`/admin/groups/${open.id}/teachers/`, {
         teacher_id: Number(teacherId),
         subject: Number(resolvedSubject),
-        replace_existing: replaceExisting || undefined,
+        replace_existing: replace || undefined,
       });
       setTeacherId("");
       setSubjectId("");
       load();
-      setMsg(replaceExisting ? "تم استبدال مدرس المادة" : "تمت إضافة المدرس");
+      setMsg(replace ? "تم استبدال مدرس المادة" : "تمت إضافة المدرس");
       return data;
     } catch (e) {
       const body = e.response?.data || {};
-      if (body.code === "subject_teacher_exists" && !replaceExisting) {
+      if (body.code === "subject_teacher_exists" && !replace) {
         const ok = window.confirm(
           `${body.detail || "المادة لديها مدرس بالفعل."}\n\nاستبدال المدرس الحالي بالمدرس الجديد؟`,
         );
@@ -2245,7 +2248,7 @@ function GroupsTab() {
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </select>
-                <button className="btn btn-secondary" onClick={addTeacher}>إضافة مدرس</button>
+                <button className="btn btn-secondary" onClick={() => addTeacher()}>إضافة مدرس</button>
               </div>
               {teacherId && !teacherSubjectOptions.length ? (
                 <div className="banner" style={{ marginBottom: 8 }}>
