@@ -475,7 +475,7 @@ class ExtraSessionTests(TestCase):
                 "subject": self.subject.id,
                 "group": self.group.id,
                 "start_time": start,
-                "duration_minutes": 45,
+                "duration_minutes": 60,
             },
             format="json",
         )

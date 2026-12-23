@@ -66,6 +66,8 @@ def _duration_label(mins: int) -> str:
     mins = int(mins or 60)
     if mins == 60:
         return "ساعة"
+    if mins == 90:
+        return "ساعة ونصف"
     if mins == 120:
         return "ساعتان"
     if mins % 60 == 0:

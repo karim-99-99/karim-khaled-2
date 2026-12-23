@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db.models import Count, Q
 from rest_framework import serializers
 
-from core.time_rules import RIYADH
+from core.time_rules import RIYADH, session_ended
 
 from .models import AdminClosedWindow, Session, SessionAttendance, TeacherAvailability
 from .weeks import saturday_of
@@ -272,7 +272,8 @@ class SessionSerializer(serializers.ModelSerializer):
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
             return
-        # Teachers may only write Zoom (+ status + Zoom presence); schedule fields stay read-only.
+        # Teachers may write Zoom, status, Zoom presence, and class duration.
+        # Start time and the rest of the schedule stay admin-only.
         if user.is_teacher and not user.is_admin_role:
             for name in (
                 "title",
@@ -283,7 +284,6 @@ class SessionSerializer(serializers.ModelSerializer):
                 "group",
                 "teacher",
                 "start_time",
-                "duration_minutes",
             ):
                 if name in self.fields:
                     self.fields[name].read_only = True
@@ -299,6 +299,27 @@ class SessionSerializer(serializers.ModelSerializer):
             )
             or 60
         )
+        try:
+            duration = int(duration)
+        except (TypeError, ValueError):
+            raise serializers.ValidationError(
+                {"duration_minutes": "مدة الحصة يجب أن تكون ساعة أو ساعة ونصف أو ساعتين."}
+            )
+        allowed = {60, 90, 120}
+        previous = int(getattr(self.instance, "duration_minutes", 0) or 0)
+        duration_changed = self.instance is None or duration != previous
+        if duration_changed and duration not in allowed:
+            raise serializers.ValidationError(
+                {"duration_minutes": "مدة الحصة يجب أن تكون 60 أو 90 أو 120 دقيقة."}
+            )
+        if (
+            self.instance is not None
+            and duration_changed
+            and session_ended(self.instance)
+        ):
+            raise serializers.ValidationError(
+                {"duration_minutes": "لا يمكن تغيير مدة حصة انتهت."}
+            )
         teacher = attrs.get("teacher", getattr(self.instance, "teacher", None))
         group = attrs.get("group", getattr(self.instance, "group", None))
         subject = attrs.get("subject", getattr(self.instance, "subject", None))

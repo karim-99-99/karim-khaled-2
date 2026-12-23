@@ -2581,6 +2581,7 @@ function ScheduleTab() {
     } catch (e) {
       const detail =
         e.response?.data?.start_time?.[0] ||
+        e.response?.data?.duration_minutes?.[0] ||
         e.response?.data?.title_override?.[0] ||
         e.response?.data?.detail ||
         "تعذّر حفظ الحصة";
@@ -2823,16 +2824,22 @@ function ScheduleTab() {
           )}
 
           <div className="form-group">
-            <label>المدة (دقيقة)</label>
-            <input
-              type="number"
-              className="form-control"
-              style={{ width: 120 }}
-              value={form.duration_minutes}
-              min={15}
-              step={5}
-              onChange={(e) => set("duration_minutes", e.target.value)}
-            />
+            <label>مدة الحصة</label>
+            <div className="filter-row">
+              {[
+                [60, "ساعة"],
+                [90, "ساعة ونصف"],
+                [120, "ساعتان"],
+              ].map(([mins, label]) => (
+                <span
+                  key={mins}
+                  className={`chip ${Number(form.duration_minutes) === mins ? "active" : ""}`}
+                  onClick={() => set("duration_minutes", mins)}
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
           </div>
 
           <div className="form-group">
@@ -2950,7 +2957,7 @@ function ScheduleTab() {
                   <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
                     {s.subject_name}
                     {s.session_number != null ? ` · #${s.session_number}` : ""}
-                    {" · "}{s.group_name || "—"} · {s.teacher_name || "بدون مدرس"} · {s.duration_minutes} د
+                    {" · "}{s.group_name || "—"} · {s.teacher_name || "بدون مدرس"} · {Number(s.duration_minutes) === 90 ? "ساعة ونصف" : Number(s.duration_minutes) === 120 ? "ساعتان" : Number(s.duration_minutes) === 60 ? "ساعة" : `${s.duration_minutes} د`}
                     {s.join_mode === "bbb" || s.join_mode === "zoom" || s.zoom_link
                       ? " · جاهزة للدخول"
                       : " · بانتظار التفعيل"}
