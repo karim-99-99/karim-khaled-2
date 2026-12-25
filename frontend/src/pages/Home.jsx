@@ -265,7 +265,12 @@ export default function Home() {
 
   const billing = user?.billing;
   const payReminder = Boolean(billing?.needs_first_payment);
-  const onFreeWeek = Boolean(showStudentDash && billing?.trial_active);
+  // Free-week dates can still be open after installment 1 is paid.
+  const onFreeWeek = Boolean(
+    showStudentDash &&
+      (billing?.first_lesson_only ||
+        (billing?.trial_active && !billing?.installment_1_paid)),
+  );
 
   return (
     <div className={showStudentDash ? "dash-exact" : "home-page home-page--dash"}>

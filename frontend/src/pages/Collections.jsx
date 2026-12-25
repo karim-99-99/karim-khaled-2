@@ -337,7 +337,7 @@ export default function Collections() {
 
       {freeTier && (
         <div className="banner" style={{ marginBottom: 16 }}>
-          {user?.billing?.trial_active || user?.billing?.first_lesson_only
+          {user?.billing?.first_lesson_only
             ? "خلال الأسبوع المجاني: أول درس في كل مادة فقط."
             : "الحصة الأولى مفتوحة بالكامل بكل أسئلة التجميع. باقي الحصص تحتاج تفعيل الحساب."}{" "}
           <Link to="/subscription">اشترك الآن</Link>

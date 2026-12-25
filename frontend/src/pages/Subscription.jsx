@@ -77,6 +77,10 @@ export default function Subscription() {
   const hideLegacyCheckout = showInstallments && payMode !== "full";
   const canRequestTrial = Boolean(billing?.can_request_trial) && !billing?.trial_active;
   const trialActive = Boolean(billing?.trial_active);
+  // Paid Gold access starts at installment 1, even while the free-week dates are still open.
+  const showFreeWeek = Boolean(
+    billing?.first_lesson_only || (trialActive && !billing?.installment_1_paid),
+  );
   const paymentsEnabled =
     state?.payments_enabled ?? catalog?.payments_enabled ?? false;
   const paymentsMessage =
@@ -229,7 +233,7 @@ export default function Subscription() {
         </div>
       ) : null}
 
-      {trialActive ? (
+      {showFreeWeek ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>تم تفعيل الأسبوع المجاني</h2>
           <p style={{ color: "var(--text-muted)", marginBottom: 4 }}>أنت في فترة الأسبوع المجاني</p>
@@ -242,7 +246,7 @@ export default function Subscription() {
         </div>
       ) : null}
 
-      {state?.active && !trialActive ? (
+      {state?.active && !showFreeWeek ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>الاشتراك نشط</h2>
           <p style={{ color: "var(--text-muted)" }}>الباقة: {PLAN_AR[state.subscription.plan] || state.subscription.plan}</p>

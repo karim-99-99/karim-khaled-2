@@ -155,7 +155,7 @@ export default function Lessons() {
 
       {freeTier && (
         <div className="banner" style={{ marginBottom: 16 }}>
-          {user?.billing?.trial_active || user?.billing?.first_lesson_only
+          {user?.billing?.first_lesson_only
             ? "خلال الأسبوع المجاني: أول درس في كل مادة فقط (فيديوهات والمادة التعليمية)."
             : "الحصة الأولى مفتوحة بالكامل: التأسيس والواجب. باقي الحصص تحتاج تفعيل الحساب."}
         </div>
