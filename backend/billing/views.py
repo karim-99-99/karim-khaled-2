@@ -451,7 +451,11 @@ class AdminSubscriptionViewSet(viewsets.ModelViewSet):
 
 
 class AdminPaymentViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Payment.objects.select_related("student").all()
+    queryset = (
+        Payment.objects.select_related("student")
+        .prefetch_related("installment_invoices", "billing_offers")
+        .order_by("-paid_at", "-id")
+    )
     serializer_class = PaymentSerializer
     permission_classes = [IsAdmin]
 
