@@ -48,6 +48,43 @@ def _riyadh_day_end_exclusive_utc(day: date_cls) -> datetime:
     )
 
 
+def _day_month_label(value) -> str:
+    day = _as_date(value)
+    if not day:
+        return ""
+    return f"{day.day}/{day.month}"
+
+
+def _installment_access_fields(installments: list, *, paid1: bool) -> dict:
+    """Paid Gold access is shown until the next unpaid installment due date."""
+    next_unpaid = next(
+        (
+            row
+            for row in installments
+            if row.get("status") in ("open", "scheduled")
+        ),
+        None,
+    )
+    today = timezone.localdate()
+    due = _as_date((next_unpaid or {}).get("due_date"))
+    days_until = (due - today).days if due else None
+    show_countdown = bool(
+        paid1
+        and next_unpaid
+        and int(next_unpaid.get("number") or 0) > 1
+        and days_until is not None
+        and 0 <= days_until <= 5
+    )
+    access_until = due.isoformat() if paid1 and due else None
+    return {
+        "access_until": access_until,
+        "access_until_label": _day_month_label(due) if paid1 and due else "",
+        "next_installment_number": (next_unpaid or {}).get("number") if paid1 else None,
+        "days_until_next_installment": days_until if paid1 and next_unpaid else None,
+        "show_installment_countdown": show_countdown,
+    }
+
+
 def billing_payload(user) -> dict | None:
     """Safe public/admin summary of a student's billing profile."""
     if user is None or not getattr(user, "is_student", False):
@@ -86,6 +123,11 @@ def billing_payload(user) -> dict | None:
             "offers": offers_payload(user),
             "pay_url": "",
             "next_installment": None,
+            "access_until": None,
+            "access_until_label": "",
+            "next_installment_number": None,
+            "days_until_next_installment": None,
+            "show_installment_countdown": False,
             "telegram_text": TRIAL_TELEGRAM_TEXT,
         }
 
@@ -169,6 +211,7 @@ def billing_payload(user) -> dict | None:
         "offers": offers_payload(user),
         "pay_url": (open_pay or next_due or {}).get("hosted_invoice_url") or "",
         "next_installment": next_due,
+        **_installment_access_fields(installments, paid1=paid1),
         "telegram_text": TRIAL_TELEGRAM_TEXT,
     }
 

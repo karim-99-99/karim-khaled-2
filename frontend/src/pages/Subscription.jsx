@@ -248,12 +248,15 @@ export default function Subscription() {
 
       {state?.active && !showFreeWeek ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
-          <h2 style={{ fontSize: 20, marginBottom: 8 }}>الاشتراك نشط</h2>
+          <h2 style={{ fontSize: 20, marginBottom: 8 }}>
+            {billing?.access_until_label
+              ? `الاشتراك نشط حتى ${billing.access_until_label}`
+              : "الاشتراك نشط"}
+          </h2>
           <p style={{ color: "var(--text-muted)" }}>الباقة: {PLAN_AR[state.subscription.plan] || state.subscription.plan}</p>
-          <p style={{ color: "var(--text-muted)" }}>ينتهي في: {state.subscription.end_date}</p>
-          <p style={{ fontWeight: 700, color: "var(--primary)", marginTop: 8 }}>
-            متبقي: {state.subscription.days_remaining} يوم
-          </p>
+          {!billing?.access_until_label && state.subscription?.end_date ? (
+            <p style={{ color: "var(--text-muted)" }}>ينتهي في: {state.subscription.end_date}</p>
+          ) : null}
           {billing?.content_unlock_frozen ? (
             <p className="banner" style={{ marginTop: 12 }}>
               تم إيقاف فتح الدروس الجديدة بسبب تأخر قسط. المحتوى السابق يبقى متاحاً.
@@ -306,7 +309,19 @@ export default function Subscription() {
                   </div>
                 </div>
                 {row.status === "paid" ? (
-                  <span className="badge badge-active">✓ تم</span>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="badge badge-active">✓ تم</span>
+                    {row.hosted_invoice_url ? (
+                      <a
+                        className="btn btn-secondary btn-sm"
+                        href={row.hosted_invoice_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        طباعة الفاتورة
+                      </a>
+                    ) : null}
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -377,7 +392,19 @@ export default function Subscription() {
                   </div>
                 </div>
                 {row.status === "paid" ? (
-                  <span className="badge badge-active">✓ تم</span>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="badge badge-active">✓ تم</span>
+                    {row.hosted_invoice_url ? (
+                      <a
+                        className="btn btn-secondary btn-sm"
+                        href={row.hosted_invoice_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        طباعة الفاتورة
+                      </a>
+                    ) : null}
+                  </div>
                 ) : row.payable ? (
                   <button
                     type="button"

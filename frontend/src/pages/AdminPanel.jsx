@@ -1144,6 +1144,12 @@ function AccountsTab() {
                     <button className="btn btn-sm btn-secondary" onClick={() => setBillingFor(s)}>
                       فوترة يدوية
                     </button>{" "}
+                    <button
+                      className="btn btn-sm btn-secondary"
+                      onClick={() => setBillingFor({ ...s, openCustomDates: true })}
+                    >
+                      مواعيد الأقساط
+                    </button>{" "}
                     <button className="btn btn-sm btn-secondary" onClick={() => grantSubscription(s.id)}>
                       مدة التفعيل
                     </button>{" "}
@@ -1386,7 +1392,7 @@ function TrialActivateModal({ onClose, onSubmit }) {
 }
 
 function ManualBillingModal({ student, onDone }) {
-  const [tab, setTab] = useState("offer");
+  const [tab, setTab] = useState(student?.openCustomDates ? "custom" : "offer");
   const [due1, setDue1] = useState("");
   const [due2, setDue2] = useState("");
   const [due3, setDue3] = useState("");
@@ -1402,6 +1408,12 @@ function ManualBillingModal({ student, onDone }) {
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [offers, setOffers] = useState(student?.billing?.offers || []);
+
+  useEffect(() => {
+    setDue1(student?.billing?.installment_1_due || "");
+    setDue2(student?.billing?.installment_2_due || "");
+    setDue3(student?.billing?.installment_3_due || "");
+  }, [student]);
 
   useEffect(() => {
     const defaults = {
@@ -1534,7 +1546,7 @@ function ManualBillingModal({ student, onDone }) {
         {tab === "custom" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>
-              مسار C: ثلاثة تواريخ استحقاق مخصصة (مع مبالغ اختيارية).
+              المدير فقط يغيّر مواعيد الأقساط لأي طالب. التواريخ الحالية معبأة ويمكن تعديلها.
             </p>
             {[
               [1, due1, setDue1, amount1, setAmount1],
