@@ -612,6 +612,7 @@ function AccountsTab() {
   const [q, setQ] = useState("");
   const [regionFilter, setRegionFilter] = useState("");
   const [schoolTypeFilter, setSchoolTypeFilter] = useState("");
+  const [payFilter, setPayFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [trialFor, setTrialFor] = useState(null);
@@ -905,6 +906,10 @@ function AccountsTab() {
     }
     if (regionFilter && (p.region || "") !== regionFilter) return false;
     if (schoolTypeFilter && (p.school_type || "") !== schoolTypeFilter) return false;
+    if (payFilter === "paid" && !p.billing?.payment_summary?.paid) return false;
+    if (payFilter === "unpaid" && p.billing?.payment_summary?.paid) return false;
+    if (payFilter === "full" && p.billing?.payment_summary?.kind !== "full") return false;
+    if (payFilter === "installment" && p.billing?.payment_summary?.kind !== "installments") return false;
     return true;
   };
   const students = data.students.filter(filterFn);
@@ -973,6 +978,18 @@ function AccountsTab() {
             <option value="government">حكومية</option>
             <option value="private">أهلية</option>
           </select>
+          <select
+            className="form-control"
+            style={{ maxWidth: 170 }}
+            value={payFilter}
+            onChange={(e) => setPayFilter(e.target.value)}
+          >
+            <option value="all">كل حالات الدفع</option>
+            <option value="paid">دفعوا</option>
+            <option value="unpaid">لم يدفعوا</option>
+            <option value="full">سداد كامل</option>
+            <option value="installment">دفعوا قسط</option>
+          </select>
         </div>
       </div>
 
@@ -1028,6 +1045,7 @@ function AccountsTab() {
                 <th>المدرسة</th>
                 <th>النوع</th>
                 <th>الاشتراك</th>
+                <th>الدفع</th>
                 <th>مدة الاشتراك</th>
                 <th>ينتهي في</th>
                 <th>المجموعات</th>
@@ -1080,6 +1098,11 @@ function AccountsTab() {
                   <td>
                     <span className={`badge ${s.subscription.subscription_status === "active" ? "badge-active" : "badge-expired"}`}>
                       {s.subscription.subscription_status === "active" ? "مشترك" : "غير مشترك"}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`badge ${s.billing?.payment_summary?.paid ? "badge-active" : "badge-expired"}`}>
+                      {s.billing?.payment_summary?.label || "لم يدفع"}
                     </span>
                   </td>
                   <td>
@@ -2999,21 +3022,64 @@ function SubsTab() {
 function PaymentsTab() {
   const [payments, setPayments] = useState([]);
   useEffect(() => {
-    client.get("/admin/payments/").then((res) => setPayments(res.data.results || res.data));
+    let cancelled = false;
+    async function loadAll() {
+      const rows = [];
+      let url = "/admin/payments/";
+      while (url) {
+        const res = await client.get(url);
+        const page = res.data;
+        if (Array.isArray(page)) {
+          rows.push(...page);
+          break;
+        }
+        rows.push(...(page.results || []));
+        url = page.next ? page.next.replace(/^.*\/api/, "") : "";
+      }
+      if (!cancelled) setPayments(rows);
+    }
+    loadAll().catch(() => {
+      if (!cancelled) setPayments([]);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return (
-    <table className="table">
-      <thead><tr><th>الطالب</th><th>الباقة</th><th>الوسيلة</th><th>الحالة</th></tr></thead>
-      <tbody>
-        {payments.map((p) => (
-          <tr key={p.id}>
-            <td>{p.student_name}</td>
-            <td>{p.plan}</td>
-            <td>{p.method}</td>
-            <td>{p.status}</td>
+    <div className="card" style={{ padding: 12, overflowX: "auto" }}>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>الطالب</th>
+            <th>ماذا دفع</th>
+            <th>المبلغ</th>
+            <th>الباقة</th>
+            <th>الوسيلة</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {payments.map((p) => (
+            <tr key={p.id}>
+              <td>{p.student_name}</td>
+              <td>{p.payment_label || "—"}</td>
+              <td>{p.amount} ر.س</td>
+              <td>{p.plan}</td>
+              <td>{p.method_label || p.method}</td>
+              <td>{p.status_label || p.status}</td>
+              <td>
+                {p.paid_at
+                  ? new Date(p.paid_at).toLocaleString("ar-EG", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })
+                  : "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

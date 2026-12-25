@@ -45,6 +45,8 @@ class FreeTrialActivationTests(TestCase):
         self.assertTrue(res.data["billing"]["trial_active"])
         self.assertFalse(res.data["billing"]["can_request_trial"])
         self.assertTrue(res.data["billing"]["first_lesson_only"])
+        self.assertEqual(res.data["billing"]["payment_summary"]["label"], "لم يدفع")
+        self.assertFalse(res.data["billing"]["payment_summary"]["paid"])
         self.assertTrue(self.student.has_active_subscription)
         self.assertTrue(
             Payment.objects.filter(

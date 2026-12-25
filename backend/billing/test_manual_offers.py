@@ -61,6 +61,24 @@ class ManualBillingPathsTests(TestCase):
         self.assertTrue(profile.installment_2_paid_at)
         self.assertTrue(profile.installment_3_paid_at)
 
+        from billing.trial import billing_payload
+
+        summary = billing_payload(self.student)["payment_summary"]
+        self.assertTrue(summary["paid"])
+        self.assertEqual(summary["kind"], "full")
+        self.assertEqual(summary["label"], "سداد كامل")
+
+        self.client.force_authenticate(user=self.admin)
+        payments = self.client.get("/api/admin/payments/")
+        self.assertEqual(payments.status_code, 200, payments.data)
+        paid_rows = [
+            p
+            for p in (payments.data.get("results") or payments.data)
+            if p["student"] == self.student.id and p["gateway_reference"] == "CASH-TEST"
+        ]
+        self.assertEqual(paid_rows[0]["payment_label"], "سداد كامل")
+        self.assertEqual(paid_rows[0]["amount"], "990.00")
+
     def test_path_c_custom_installments(self):
         self.client.force_authenticate(user=self.admin)
         res = self.client.post(
