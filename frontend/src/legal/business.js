@@ -41,7 +41,7 @@ export const BUSINESS = {
   goldInstallment2LabelAr: "١ مارس ٢٠٢٧",
   goldInstallment3LabelAr: "١ أبريل ٢٠٢٧",
   minAge: 13,
-  acceptedCards: ["Visa", "Mastercard", "mada"],
+  acceptedCards: ["Visa", "Mastercard", "mada", "Apple Pay"],
   paymentProcessor: "Stripe",
   lastUpdated: "٣ ديسمبر ٢٠٢٦",
   social: {

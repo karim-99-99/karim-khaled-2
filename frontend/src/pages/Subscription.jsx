@@ -27,8 +27,11 @@ function formatTrialEnd(iso) {
   }
 }
 
-/** Bank / card only — Vodafone Cash and e-wallets removed. */
-const METHODS = [{ id: "card", label: "حساب بنكي / بطاقة (مدى · فيزا · ماستركارد)" }];
+/** Card and Apple Pay. Apple Pay is completed on the Stripe invoice page. */
+const METHODS = [
+  { id: "card", label: "حساب بنكي / بطاقة (مدى · فيزا · ماستركارد)" },
+  { id: "apple_pay", label: "Apple Pay" },
+];
 const PLAN_AR = { gold: "الذهبية", silver: "الفضية", monthly: "شهرية", quarterly: "فصلية", yearly: "سنوية" };
 
 const STATUS_AR = {
@@ -130,7 +133,7 @@ export default function Subscription() {
     setBusy(true);
     setMsg("");
     try {
-      const body = { plan, method: "card" };
+      const body = { plan, method };
       if (plan === "gold" && payMode === "full") {
         body.pay_mode = "full";
       }
@@ -278,6 +281,9 @@ export default function Subscription() {
             {billing?.billing_mode === "manual"
               ? "أقساط بمواعيد مخصصة من الإدارة"
               : "3 دفعات × 330 ر.س · بعد التجربة ثم 1 مارس ثم 1 أبريل"}
+          </p>
+          <p style={{ color: "var(--text-muted)", marginBottom: 16, fontSize: 14 }}>
+            الدفع من صفحة الفاتورة بالبطاقة أو Apple Pay. زر Apple Pay يظهر على الآيفون أو الماك إذا كان مفعّلاً على الجهاز.
           </p>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {installments.map((row) => (
@@ -474,6 +480,11 @@ export default function Subscription() {
                   </span>
                 ))}
               </div>
+              {method === "apple_pay" ? (
+                <p style={{ color: "var(--text-muted)", marginBottom: 12, fontSize: 14 }}>
+                  بعد الضغط على ادفع، تفتح صفحة Stripe. زر Apple Pay يظهر هناك على الآيفون أو الماك إذا كان Apple Pay مفعّلاً على الجهاز.
+                </p>
+              ) : null}
 
               {selected && (
                 <div className="card checkout-summary">
@@ -509,7 +520,7 @@ export default function Subscription() {
                     <strong dir="ltr">{BUSINESS.statementDescriptor}</strong>
                   </div>
                   <p className="checkout-summary__note">
-                    الأسعار شاملة الضرائب المطبقة. الدفع عبر الحساب البنكي / البطاقة فقط.
+                    الأسعار شاملة الضرائب المطبقة. الدفع بالبطاقة أو Apple Pay.
                     لا استرداد نقدي بعد انتهاء التجربة المجانية، والأقساط المدفوعة غير
                     قابلة للاسترجاع — التفاصيل في{" "}
                     <Link to="/refund-policy">سياسة الاسترداد</Link>.

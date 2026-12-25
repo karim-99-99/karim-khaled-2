@@ -17,7 +17,8 @@ PLAN_LABELS = {"silver": "الباقة الفضية", "gold": "الباقة ال
 PLAN_LABELS_EN = {"silver": "Silver", "gold": "Gold"}
 DEFAULT_PLAN_DAYS = {"silver": 365, "gold": 365}
 # Public methods students may choose when payments are re-enabled (bank/card only).
-ALLOWED_STUDENT_PAYMENT_METHODS = {"card"}
+# Apple Pay is collected on the Stripe hosted invoice as a card wallet.
+ALLOWED_STUDENT_PAYMENT_METHODS = {"card", "apple_pay"}
 PAYMENTS_COMING_SOON_DETAIL = "جاري تفعيل هذه الخاصية قريباً"
 
 
@@ -215,9 +216,11 @@ def checkout(request):
     method = (request.data.get("method") or "card").strip()
     if method not in ALLOWED_STUDENT_PAYMENT_METHODS:
         return Response(
-            {"detail": "الدفع متاح عبر الحساب البنكي / البطاقة فقط"},
+            {"detail": "الدفع متاح بالبطاقة أو Apple Pay"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    # Record the wallet as a card payment. Stripe marks the invoice paid the same way.
+    method = "card"
     pay_mode = (request.data.get("pay_mode") or request.data.get("mode") or "").strip()
     if plan not in PLAN_LABELS:
         return Response({"detail": "باقة غير صحيحة"}, status=status.HTTP_400_BAD_REQUEST)
