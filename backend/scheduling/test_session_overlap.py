@@ -93,11 +93,11 @@ class SessionOverlapTests(TestCase):
 
     def test_rejects_long_session_covering_later_slot(self):
         start = self._at(16)
-        self._create(group=self.g1, subject=self.bio, start=start, duration=180)
+        self._create(group=self.g1, subject=self.bio, start=start, duration=120)
         res = self._create(
             group=self.g2,
             subject=self.chem,
-            start=self._at(18),
+            start=self._at(17),
             duration=60,
             expect_status=400,
         )

@@ -25,7 +25,7 @@ from .serializers import SessionSerializer, TeacherAvailabilitySerializer
 class SessionViewSet(viewsets.ModelViewSet):
     """
     Admin owns the timetable (create / edit schedule / delete).
-    Teachers may only update zoom_link (and status) on their sessions.
+    Teachers may update zoom_link, status, and duration on their sessions.
     Attendance: teachers mark present/absent per session group roster.
     """
 
@@ -42,7 +42,7 @@ class SessionViewSet(viewsets.ModelViewSet):
             return [IsTeacherOrAdmin()]
         if self.action in ("create", "destroy"):
             return [IsAdmin()]
-        # update / partial_update: admin full edit, teacher Zoom-only
+        # update / partial_update: admin full edit; teacher Zoom, status, duration
         return [IsTeacherOrAdmin()]
 
     def _scoped_queryset(self):
@@ -187,7 +187,7 @@ class SessionViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         user = self.request.user
-        instance = self.get_object()
+        instance = serializer.instance
 
         if user.is_admin_role:
             group = serializer.validated_data.get("group", instance.group)
@@ -202,18 +202,24 @@ class SessionViewSet(viewsets.ModelViewSet):
             serializer.save(teacher=teacher, teacher_name=teacher_name or "")
             return
 
-        # Teacher: Zoom (+ optional status) only on sessions they teach / are assigned to.
+        # Teacher: Zoom, status, and duration on sessions they teach / are assigned to.
         if not self._teacher_owns_session(instance, user):
-            raise PermissionDenied("يمكنك تعديل رابط Zoom لحصصك فقط")
+            raise PermissionDenied("يمكنك تعديل حصصك فقط")
 
         zoom = serializer.validated_data.get("zoom_link", instance.zoom_link)
         status_val = serializer.validated_data.get("status", instance.status)
         joined = serializer.validated_data.get(
             "teacher_joined_zoom", instance.teacher_joined_zoom
         )
+        duration = serializer.validated_data.get(
+            "duration_minutes", instance.duration_minutes
+        )
         instance.zoom_link = zoom or ""
         instance.status = status_val
         update_fields = ["zoom_link", "status"]
+        if int(duration or 60) != int(instance.duration_minutes or 60):
+            instance.duration_minutes = int(duration)
+            update_fields.append("duration_minutes")
         if joined != instance.teacher_joined_zoom:
             instance.teacher_joined_zoom = bool(joined)
             instance.teacher_joined_zoom_at = (
