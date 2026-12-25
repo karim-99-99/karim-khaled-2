@@ -457,6 +457,7 @@ def upsert_telegram_user_from_claims(claims: dict) -> User:
             changed.append("phone")
         if changed:
             user.save(update_fields=changed)
+        _start_student_free_trial(user)
         return user
 
     email = f"tg_{tg_id}@telegram.oauth.local"
@@ -479,7 +480,21 @@ def upsert_telegram_user_from_claims(claims: dict) -> User:
             return existing
         user.phone = None
         user.save()
+    _start_student_free_trial(user)
     return user
+
+
+def _start_student_free_trial(user: User) -> None:
+    try:
+        from billing.trial import ensure_signup_free_trial
+
+        ensure_signup_free_trial(user)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "signup free trial failed user=%s", getattr(user, "id", None)
+        )
 
 
 def issue_tokens(user: User, *, bump: bool = True) -> dict:

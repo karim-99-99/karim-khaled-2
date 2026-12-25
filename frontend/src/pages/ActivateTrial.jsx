@@ -24,8 +24,8 @@ export default function ActivateTrial() {
 
   useEffect(() => {
     if (!user || !ready) return undefined;
-    // Already on free week from a previous visit — go home (unless we just activated).
-    if (!needsTrialActivation(user) && user.billing?.trial_active && !justActivated) {
+    // Free week already started on signup — leave this page unless we just activated.
+    if (!needsTrialActivation(user) && !justActivated) {
       return undefined;
     }
 
@@ -115,14 +115,8 @@ export default function ActivateTrial() {
   }, [busy, justActivated, navigate, ready, refreshUser, user]);
 
   if (!user) return <Navigate to="/login" replace />;
-  if (
-    ready &&
-    !needsTrialActivation(user) &&
-    user.billing?.trial_active &&
-    !justActivated &&
-    !modalOpen
-  ) {
-    return <Navigate to="/" replace />;
+  if (ready && !needsTrialActivation(user) && !justActivated && !modalOpen) {
+    return <Navigate to={user.billing?.trial_ended ? "/subscription" : "/"} replace />;
   }
 
   return (

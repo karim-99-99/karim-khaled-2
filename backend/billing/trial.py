@@ -303,6 +303,7 @@ def activate_free_trial(
     start_date=None,
     end_date=None,
     gateway_reference: str = "ADMIN-TRIAL",
+    keep_chosen_end: bool = False,
 ) -> tuple[StudentBillingProfile, Subscription]:
     start_day = _as_date(start_date)
     end_day = _as_date(end_date)
@@ -402,13 +403,19 @@ def activate_free_trial(
         current = (
             student.subscriptions.filter(end_date__gte=today).order_by("-end_date").first()
         )
-        start = current.end_date if current else today
-        # Cover through chosen end day (and any existing paid sub).
-        end = max(start + timedelta(days=days), end_day, trial_end.date())
+        if keep_chosen_end:
+            # Signup backfill keeps the original free-week end, even if that
+            # week started on the account creation day rather than today.
+            start = start_day
+            end = end_day
+        else:
+            start = current.end_date if current else today
+            # Cover through chosen end day (and any existing paid sub).
+            end = max(start + timedelta(days=days), end_day, trial_end.date())
         sub = Subscription.objects.create(
             student=student,
             plan=Subscription.Plan.GOLD,
-            start_date=min(today, start_day),
+            start_date=min(today, start) if not keep_chosen_end else start,
             end_date=end,
         )
         Payment.objects.create(
@@ -444,3 +451,117 @@ def activate_free_trial(
         },
     )
     return profile, sub
+
+
+def _riyadh_date(value) -> date_cls:
+    if value is None:
+        return timezone.localdate()
+    if isinstance(value, datetime):
+        if timezone.is_naive(value):
+            value = timezone.make_aware(value, dt_timezone.utc)
+        return value.astimezone(RIYADH).date()
+    return _as_date(value) or timezone.localdate()
+
+
+def _record_elapsed_signup_trial(student, *, start_day: date_cls, end_day: date_cls):
+    """Mark a free week that already ended. Does not reopen access."""
+    now = timezone.now()
+    profile, _ = StudentBillingProfile.objects.select_for_update().get_or_create(
+        student=student
+    )
+    if profile.trial_started_at:
+        return profile
+    profile.billing_mode = StudentBillingProfile.BillingMode.COHORT_AUTO
+    profile.has_admin_notes = False
+    profile.exception_kind = ""
+    profile.trial_days = (end_day - start_day).days + 1
+    if not profile.trial_requested_at:
+        profile.trial_requested_at = student.created_at or now
+    profile.trial_started_at = _riyadh_day_start_utc(start_day)
+    profile.trial_ends_at = _riyadh_day_end_exclusive_utc(end_day)
+    profile.installment_1_due = end_day
+    profile.installment_2_due = _parse_iso_date(
+        getattr(settings, "GOLD_INSTALLMENT_2_DUE", None), "2027-03-01"
+    )
+    profile.installment_3_due = _parse_iso_date(
+        getattr(settings, "GOLD_INSTALLMENT_3_DUE", None), "2027-04-01"
+    )
+    profile.save()
+    AdminAuditLog.objects.create(
+        actor=student,
+        action="signup_free_trial_elapsed",
+        detail={
+            "student": student.id,
+            "start_date": start_day.isoformat(),
+            "end_date": end_day.isoformat(),
+        },
+    )
+    return profile
+
+
+@transaction.atomic
+def ensure_signup_free_trial(student):
+    """
+    Start the free week as soon as a student account exists.
+
+    The week is counted from the account creation day in Asia/Riyadh.
+    If that week already ended, the trial is recorded as finished and access
+    stays closed. Students who already started a trial, or who already have
+    an active or paid subscription, are left unchanged.
+    """
+    if student is None or not getattr(student, "is_student", False):
+        return None
+    if student.has_active_subscription:
+        return None
+    profile = StudentBillingProfile.objects.filter(student_id=student.id).first()
+    if profile and profile.trial_started_at:
+        return None
+    paid = Payment.objects.filter(
+        student=student,
+        status=Payment.Status.SUCCESS,
+    ).exclude(method=Payment.Method.TRIAL)
+    if paid.exists():
+        return None
+
+    start_day = _riyadh_date(getattr(student, "created_at", None))
+    end_day = start_day + timedelta(days=6)
+    today = timezone.localdate()
+    if end_day < today:
+        return _record_elapsed_signup_trial(
+            student, start_day=start_day, end_day=end_day
+        )
+    if start_day >= today:
+        profile, _sub = student_self_activate_free_trial(
+            student=student, actor=student, days=7
+        )
+        return profile
+    profile, _sub = activate_free_trial(
+        student=student,
+        actor=student,
+        start_date=start_day,
+        end_date=end_day,
+        has_admin_notes=False,
+        gateway_reference="SIGNUP-TRIAL",
+        keep_chosen_end=True,
+    )
+    return profile
+
+
+def start_signup_trials_for_existing_students() -> int:
+    """Backfill students whose account was created before signup started the trial."""
+    from accounts.models import User
+
+    started = 0
+    students = User.objects.filter(role=User.Role.STUDENT).order_by("id")
+    for student in students.iterator():
+        before = StudentBillingProfile.objects.filter(
+            student_id=student.id, trial_started_at__isnull=False
+        ).exists()
+        ensure_signup_free_trial(student)
+        after = StudentBillingProfile.objects.filter(
+            student_id=student.id, trial_started_at__isnull=False
+        ).exists()
+        if after and not before:
+            started += 1
+    return started
+

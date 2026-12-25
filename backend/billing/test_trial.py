@@ -10,6 +10,7 @@ from billing.trial import (
     activate_free_trial,
     billing_payload,
     cancel_free_trial,
+    ensure_signup_free_trial,
     request_free_trial,
     student_self_activate_free_trial,
 )
@@ -203,3 +204,57 @@ class FreeTrialActivationTests(TestCase):
         payload = billing_payload(self.student)
         self.assertFalse(payload["trial_active"])
         self.assertTrue(payload["trial_ended"])
+
+    def test_register_starts_free_trial_immediately(self):
+        res = self.client.post(
+            "/api/auth/register/",
+            {
+                "full_name": "طالب جديد",
+                "phone": "0500000099",
+                "email": "new-signup@test.local",
+                "password": "Passw0rd!",
+                "region": "الرياض",
+                "city": "الرياض",
+                "school_name": "مدرسة",
+                "school_type": "government",
+                "gender": "male",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201, res.data)
+        student = User.objects.get(email="new-signup@test.local")
+        payload = billing_payload(student)
+        self.assertTrue(payload["trial_active"])
+        self.assertTrue(student.has_active_subscription)
+        login = self.client.post(
+            "/api/auth/login/",
+            {"email": "new-signup@test.local", "password": "Passw0rd!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        self.assertTrue(login.data["user"]["billing"]["trial_active"])
+        self.assertTrue(login.data["user"]["has_active_subscription"])
+
+    def test_signup_trial_keeps_remaining_days_from_creation(self):
+        created = timezone.now() - timedelta(days=2)
+        User.objects.filter(pk=self.student.pk).update(created_at=created)
+        self.student.refresh_from_db()
+        ensure_signup_free_trial(self.student)
+        self.student.refresh_from_db()
+        payload = billing_payload(self.student)
+        self.assertTrue(payload["trial_active"])
+        sub = self.student.subscriptions.order_by("-id").first()
+        start_day = timezone.localtime(created).date()
+        self.assertEqual(sub.end_date, start_day + timedelta(days=6))
+
+    def test_elapsed_signup_week_does_not_reopen_access(self):
+        created = timezone.now() - timedelta(days=10)
+        User.objects.filter(pk=self.student.pk).update(created_at=created)
+        self.student.refresh_from_db()
+        ensure_signup_free_trial(self.student)
+        self.student.refresh_from_db()
+        payload = billing_payload(self.student)
+        self.assertFalse(payload["trial_active"])
+        self.assertTrue(payload["trial_ended"])
+        self.assertFalse(self.student.has_active_subscription)
+        self.assertFalse(self.student.subscriptions.exists())
