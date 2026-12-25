@@ -912,11 +912,12 @@ function AccountsTab() {
     ...new Set(data.students.map((s) => s.region).filter(Boolean)),
   ].sort();
   const teachers = data.teachers.filter(filterFn);
-  // "Pending activation": student accounts that have not been activated yet
-  // (no active subscription). Admin either grants a subscription or converts
-  // them to a teacher. Newest signups first so admins can spot them quickly.
+  // Accounts whose free week has not started. New signups start it automatically.
+  // A finished free week is not pending: those students stay in the students list.
   const isPending = (p) =>
-    p.role === "student" && p.subscription?.subscription_status !== "active";
+    p.role === "student" &&
+    !p.billing?.trial_started_at &&
+    p.subscription?.subscription_status !== "active";
   const pending = data.students
     .filter(isPending)
     .filter(filterFn)
@@ -980,7 +981,7 @@ function AccountsTab() {
         <div className="card" style={{ padding: 12, overflowX: "auto" }}>
           {pending.length === 0 ? (
             <div style={{ padding: 24, textAlign: "center", color: "var(--text-muted)" }}>
-              لا توجد حسابات في انتظار التفعيل.
+              لا توجد حسابات لم يبدأ أسبوعها المجاني.
             </div>
           ) : (
             <table className="table">

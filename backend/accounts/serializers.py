@@ -245,6 +245,16 @@ class RegisterSerializer(serializers.ModelSerializer):
         user = User.objects.create_user(
             password=password, role=User.Role.STUDENT, **validated_data
         )
+        try:
+            from billing.trial import ensure_signup_free_trial
+
+            ensure_signup_free_trial(user)
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).exception(
+                "signup free trial failed user=%s", user.id
+            )
         return user
 
 
@@ -269,6 +279,18 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
                 {"detail": "تم إيقاف حسابك، برجاء التواصل مع الإدارة."}
             )
         data = super().validate(attrs)
+        if getattr(self.user, "is_student", False):
+            try:
+                from billing.trial import ensure_signup_free_trial
+
+                ensure_signup_free_trial(self.user)
+                self.user = User.objects.get(pk=self.user.pk)
+            except Exception:
+                import logging
+
+                logging.getLogger(__name__).exception(
+                    "signup free trial failed user=%s", self.user.id
+                )
         # Access token from refresh.access_token does not copy custom claims.
         access = AccessToken(data["access"])
         stamp_token_epoch(access, self.user)

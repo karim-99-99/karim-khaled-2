@@ -117,7 +117,7 @@ export default function Register() {
         <div className="auth-panel card form-card">
           <h2>تم إنشاء حسابك ✓</h2>
           <p className="auth-sub">
-            سجّل الدخول ثم اضغط «تفعيل الأسبوع المجاني» لفتح أول درس من كل مادة مباشرة.
+            سجّل الدخول. الأسبوع المجاني يبدأ مع إنشاء الحساب، ويظهر لك أول درس من كل مادة.
           </p>
           <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/activate")}>
             تسجيل الدخول ومتابعة الاشتراك
