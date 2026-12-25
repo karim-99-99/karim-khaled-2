@@ -158,7 +158,9 @@ export default function Profile() {
               label="الاشتراك"
               value={
                 subActive
-                  ? `نشط${sub?.end_date ? ` — ينتهي ${sub.end_date}` : ""}`
+                  ? user.billing?.access_until_label
+                    ? `نشط حتى ${user.billing.access_until_label}`
+                    : `نشط${sub?.end_date ? ` — ينتهي ${sub.end_date}` : ""}`
                   : "غير مشترك"
               }
             />
