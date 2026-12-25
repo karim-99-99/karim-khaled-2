@@ -98,6 +98,28 @@ def get_stripe_client():
     return stripe
 
 
+def create_invoice_item_with_price(
+    stripe,
+    *,
+    customer_id: str,
+    price_id: str,
+    metadata: dict,
+    quantity: int = 1,
+):
+    """
+    Attach a catalog Price to a customer invoice.
+
+    Stripe API 2025-03-31 and later reject InvoiceItem `price`.
+    The current field is `pricing.price`.
+    """
+    return stripe.InvoiceItem.create(
+        customer=customer_id,
+        pricing={"price": price_id},
+        quantity=quantity,
+        metadata=metadata,
+    )
+
+
 def _find_price_by_lookup(stripe, lookup_key: str):
     # Prefer Price lookup_key (Stripe API).
     try:

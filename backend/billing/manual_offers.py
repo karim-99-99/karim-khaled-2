@@ -20,6 +20,7 @@ from billing.models import (
 )
 from billing.stripe_catalog import (
     LOOKUP_GOLD_FULL,
+    create_invoice_item_with_price,
     get_stripe_client,
     gold_full_amount,
     gold_installment_amount,
@@ -243,10 +244,10 @@ def open_manual_offer_invoice(offer: ManualBillingOffer) -> ManualBillingOffer:
         "maram_offer_kind": offer.kind,
     }
     if offer.kind == ManualBillingOffer.Kind.FULL_CASH and price_full:
-        stripe.InvoiceItem.create(
-            customer=customer_id,
-            price=price_full,
-            quantity=1,
+        create_invoice_item_with_price(
+            stripe,
+            customer_id=customer_id,
+            price_id=price_full,
             metadata={**meta, "maram_lookup": LOOKUP_GOLD_FULL},
         )
     else:

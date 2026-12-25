@@ -17,6 +17,7 @@ from django.utils import timezone
 from billing.models import InstallmentInvoice, Payment, StudentBillingProfile, Subscription
 from billing.stripe_catalog import (
     LOOKUP_GOLD_INSTALLMENT,
+    create_invoice_item_with_price,
     get_stripe_client,
     gold_installment_amount,
     sar_to_minor_units,
@@ -164,10 +165,10 @@ def open_installment_invoice(row: InstallmentInvoice, *, force: bool = False) ->
 
     # Fresh invoice
     if price_id:
-        stripe.InvoiceItem.create(
-            customer=customer_id,
-            price=price_id,
-            quantity=1,
+        create_invoice_item_with_price(
+            stripe,
+            customer_id=customer_id,
+            price_id=price_id,
             metadata={
                 "maram_student_id": str(profile.student_id),
                 "maram_installment": str(row.number),
