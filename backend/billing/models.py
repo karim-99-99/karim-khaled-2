@@ -259,6 +259,18 @@ class Payment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     paid_at = models.DateTimeField(null=True, blank=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gateway_reference"],
+                condition=models.Q(voided_at__isnull=True)
+                & ~models.Q(gateway_reference="")
+                & ~models.Q(method="trial")
+                & ~models.Q(gateway_reference="ADMIN-GRANT"),
+                name="unique_active_payment_reference",
+            )
+        ]
+
     def __str__(self):
         return f"{self.student.full_name} - {self.get_method_display()} - {self.status}"
 

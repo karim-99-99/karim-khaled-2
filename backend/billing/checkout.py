@@ -138,6 +138,13 @@ def start_checkout(request, user, pay_kind: str, diamond_offer=None) -> Checkout
     ), session.url
 
 
+def session_is_test(session: dict) -> bool:
+    live = session.get("livemode")
+    if live is True or str(live).lower() in ("true", "1"):
+        return False
+    return True
+
+
 def confirm_checkout_session(session: dict):
     """Called from the Stripe webhook only."""
     from billing.models import DiamondOffer, Payment
@@ -167,7 +174,7 @@ def confirm_checkout_session(session: dict):
             reference=session_id,
             method=Payment.Method.STRIPE,
             diamond_offer=offer,
-            is_test=not str(session.get("livemode") or "").lower() in ("true", "1"),
+            is_test=session_is_test(session),
         )
         attempt.status = CheckoutAttempt.Status.REVIEW
         attempt.save(update_fields=["status"])
@@ -181,7 +188,7 @@ def confirm_checkout_session(session: dict):
         reference=session_id,
         method=Payment.Method.STRIPE,
         diamond_offer=offer,
-        is_test=session.get("livemode") is False,
+        is_test=session_is_test(session),
     )
     mark_attempt_paid(attempt, payment)
     return attempt

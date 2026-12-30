@@ -266,8 +266,26 @@ def mark_installment_paid(
 
     now = timezone.now()
     profile = StudentBillingProfile.objects.select_for_update().get(pk=row.profile_id)
+    earlier = (
+        profile.installments.exclude(status=InstallmentInvoice.Status.VOID)
+        .exclude(status=InstallmentInvoice.Status.PAID)
+        .filter(number__lt=row.number)
+        .order_by("number")
+        .first()
+    )
+    if earlier is not None:
+        row = earlier
+    ref = (reference or row.stripe_invoice_id or f"INSTALLMENT-{row.id}")[:120]
+    existing = Payment.objects.filter(
+        gateway_reference=ref, status=Payment.Status.SUCCESS, voided_at__isnull=True
+    ).first()
+    if existing:
+        return row
     amount = row.amount
-    ref = reference or row.stripe_invoice_id or f"INSTALLMENT-{row.id}"
+    is_test = False
+    if stripe_invoice is not None:
+        live = stripe_invoice.get("livemode")
+        is_test = not (live is True or str(live).lower() in ("true", "1"))
 
     sub = (
         profile.student.subscriptions.filter(end_date__gte=timezone.localdate())
@@ -281,7 +299,9 @@ def mark_installment_paid(
         method=Payment.Method.STRIPE,
         amount=amount,
         status=Payment.Status.SUCCESS,
-        gateway_reference=ref[:120],
+        gateway_reference=ref,
+        pay_kind="installment",
+        is_test=is_test,
         paid_at=now,
     )
 

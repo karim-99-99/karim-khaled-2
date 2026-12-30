@@ -221,7 +221,16 @@ def settle_confirmed_payment(
             for row in rows
             if row.status not in (InstallmentInvoice.Status.PAID, InstallmentInvoice.Status.VOID)
         ]
-    if not numbers:
+    unpaid_numbers = [
+        row.number
+        for row in rows
+        if row.status not in (InstallmentInvoice.Status.PAID, InstallmentInvoice.Status.VOID)
+    ]
+    if pay_kind == "installment":
+        # A payment always settles the oldest unpaid installment first.
+        take = len(numbers) or 1
+        numbers = unpaid_numbers[:take]
+    elif not numbers:
         quote = quote_for(student)
         numbers = quote["options"]["installment"]["numbers"] or [1]
 

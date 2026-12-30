@@ -323,19 +323,15 @@ def admin_grant_subscription(request, user_id):
     )
     start = current.end_date if current else today
     end = start + timedelta(days=days)
-    sub = Subscription.objects.create(
-        student=student, plan=plan, start_date=today, end_date=end
-    )
-    Payment.objects.create(
-        subscription=sub,
-        student=student,
-        plan=plan,
-        method=Payment.Method.MANUAL,
-        amount=0,
-        status=Payment.Status.SUCCESS,
-        gateway_reference="ADMIN-GRANT",
-        paid_at=timezone.now(),
-    )
+    if current:
+        current.plan = plan
+        current.end_date = end
+        current.save(update_fields=["plan", "end_date"])
+        sub = current
+    else:
+        sub = Subscription.objects.create(
+            student=student, plan=plan, start_date=today, end_date=end
+        )
     if not student.is_active:
         student.is_active = True
         student.save(update_fields=["is_active"])
@@ -491,6 +487,7 @@ class AdminPaymentViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Payment.objects.select_related("student").all()
     serializer_class = PaymentSerializer
     permission_classes = [IsAdmin]
+    pagination_class = None
 
 
 @api_view(["POST"])

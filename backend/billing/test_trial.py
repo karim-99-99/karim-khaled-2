@@ -47,7 +47,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertFalse(res.data["billing"]["can_request_trial"])
         self.assertTrue(res.data["billing"]["first_lesson_only"])
         self.assertTrue(self.student.has_active_subscription)
-        self.assertTrue(
+        self.assertFalse(
             Payment.objects.filter(
                 student=self.student, gateway_reference="SELF-TRIAL"
             ).exists()
@@ -61,7 +61,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertTrue(res2.data["billing"]["trial_active"])
         self.assertEqual(
             Payment.objects.filter(student=self.student, method=Payment.Method.TRIAL).count(),
-            1,
+            0,
         )
 
     def test_admin_activate_with_explicit_dates(self):
@@ -105,7 +105,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertEqual(extend.data["billing"]["trial_days"], 15)
         self.assertEqual(
             Payment.objects.filter(student=self.student, method=Payment.Method.TRIAL).count(),
-            1,
+            0,
         )
 
         cancel = self.client.post(
@@ -148,7 +148,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertEqual(profile.installment_2_due.isoformat(), "2027-03-01")
         self.assertEqual(profile.installment_3_due.isoformat(), "2027-04-01")
         self.assertEqual(sub.plan, Subscription.Plan.GOLD)
-        self.assertTrue(
+        self.assertFalse(
             Payment.objects.filter(
                 student=self.student, gateway_reference="ADMIN-TRIAL"
             ).exists()

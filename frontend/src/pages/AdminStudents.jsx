@@ -21,7 +21,7 @@ const RAIL = [
   ["/admin/groups", "المجموعات", true],
   ["/admin/panel?tab=schedule", "جدول الحصص", true],
   ["/admin/lessons", "فتح الدروس", false],
-  ["/admin/panel?tab=payments", "المدفوعات", true],
+  ["/admin/payments", "المدفوعات", true],
   ["/admin/panel?tab=subs", "الاشتراكات", false],
   ["/admin/panel?tab=parent-reports", "تقارير الأولياء", false],
   ["/admin/panel?tab=accounts", "المدرسون", false],

@@ -26,6 +26,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 
 class PaymentSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source="student.full_name", read_only=True)
+    livemode = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -41,5 +42,14 @@ class PaymentSerializer(serializers.ModelSerializer):
             "gateway_reference",
             "created_at",
             "paid_at",
+            "is_test",
+            "livemode",
+            "pay_kind",
+            "note",
         ]
         read_only_fields = ["id", "created_at"]
+
+    def get_livemode(self, obj):
+        if obj.method != Payment.Method.STRIPE:
+            return None
+        return not obj.is_test

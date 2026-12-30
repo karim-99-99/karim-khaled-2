@@ -1212,9 +1212,9 @@ main .two > *, main .lay > * { min-width: 0; }
 
 **يعتبر خلص لما:** دفعة بكارت تجربة تظهر «تجربة» والمجموع ما يتغيّرش. ومجموع الشهر يساوي مجموع Stripe الحقيقي زائد التحويلات المسجلة.
 
-- الملفات اللي اتعدّلت:
-- اتجرّب إزاي:
-- النتيجة:
+- الملفات اللي اتعدّلت: `frontend/src/pages/AdminPayments.jsx`، `frontend/src/App.jsx`، `frontend/src/pages/AdminStudents.jsx`، `backend/billing/serializers.py`، `backend/billing/views.py`، `backend/billing/checkout.py`، `backend/billing/settlement.py`، `backend/billing/invoices.py`، `backend/billing/trial.py`، `backend/billing/models.py`، `backend/billing/migrations/0010_unique_payment_reference.py`
+- اتجرّب إزاي: على النسخة المحلية فتحت `/admin/payments`، وراجعت السجل والمجاميع وتبويب المستحق وتنزيل الملف، وعلى عرض 320 و390 و768 و1366. وطلبت الدفع بكارت من `/api/subscription/checkout/`.
+- النتيجة: السجل عرض 11 دفعة، وكل صف فيه التاريخ والمبلغ والحالة. مجموع الشهر ظهر 1320 وهو مجموع التحويلات المسجلة، وصفوف التفعيل بصفر ما دخلتش المجموع. تبويب المستحق عرض الصفوف وزر تذكير واتساب. الدفع بالكارت رجّع 503 «الدفع غير متاح الآن» لأن مفتاح Stripe المحلي فاضي، فما ظهرتش دفعة كارت مكتوب عليها «تجربة»، والبند سايب من غير علامة. صور `local40-1-payments-1366.png` و`local40-2-due-tab-1366.png`.
 - المراجع (سيبها فاضية):
 
 ### 90. متابعة الحصص: مين حضر ودخل الساعة كام
