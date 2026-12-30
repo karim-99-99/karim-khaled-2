@@ -76,8 +76,15 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(
     async (email, password) => {
-      const { data } = await client.post("/auth/login/", { email, password });
-      return acceptTokens(data);
+      try {
+        const { data } = await client.post("/auth/login/", { email, password });
+        return acceptTokens(data);
+      } catch (err) {
+        // A dropped mobile connection has no HTTP response. Retry once.
+        if (err?.response) throw err;
+        const { data } = await client.post("/auth/login/", { email, password });
+        return acceptTokens(data);
+      }
     },
     [acceptTokens],
   );

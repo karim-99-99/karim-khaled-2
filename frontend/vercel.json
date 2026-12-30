@@ -66,5 +66,8 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ],
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://api.maramedu.com/api/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }
