@@ -83,9 +83,9 @@ export default function RefundPolicy() {
 
       <LegalSection title="٢. الفترة التجريبية المجانية">
         <p>
-          يحق للمدير تفعيل تجربة مجانية لمدة{" "}
+          الطالب يفعّل أسبوعه المجاني بنفسه من صفحة المميزات لمدة{" "}
           <strong>{trial} أيام</strong> (أو {BUSINESS.freeTrialDaysAlt} أيام حسب قرار
-          الإدارة). بعد التسجيل يوجَّه الطالب إلى تيليجرام خدمة العملاء لطلب التفعيل:{" "}
+          الإدارة). الدعم على تيليجرام:{" "}
           <a href={tg} target="_blank" rel="noreferrer" dir="ltr">
             {BUSINESS.supportTelegram}
           </a>

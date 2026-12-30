@@ -61,7 +61,7 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/complete-profile" element={<RequireAuth allowIncomplete><CompleteProfile /></RequireAuth>} />
           <Route path="/register" element={<Register />} />
-          <Route path="/activate" element={<RequireAuth><ActivateTrial /></RequireAuth>} />
+          <Route path="/activate" element={<ActivateTrial />} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
           <Route path="/auth/telegram/callback" element={<TelegramCallback />} />
 

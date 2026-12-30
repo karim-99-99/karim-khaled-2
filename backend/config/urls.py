@@ -77,6 +77,17 @@ from billing.views import (
     request_my_free_trial,
     stripe_webhook,
     subscription_plans,
+    payment_status,
+)
+from billing.admin_billing import (
+    admin_billing_students,
+    admin_cancel_diamond,
+    admin_payment_plan,
+    admin_postpone,
+    admin_record_payment,
+    admin_send_diamond,
+    admin_undo_payment,
+    cancel_my_diamond,
 )
 from catalog.views import (
     LessonSectionViewSet,
@@ -220,6 +231,15 @@ api_patterns = [
     path("subscription/trial/request/", request_my_free_trial),
     path("subscription/installments/open/", open_my_installment),
     path("subscription/offers/open/", open_my_offer),
+    path("subscription/payment-status/", payment_status),
+    path("subscription/diamond/cancel/", cancel_my_diamond),
+    path("admin/payment-plan/", admin_payment_plan),
+    path("admin/billing/students/", admin_billing_students),
+    path("admin/payments/<int:payment_id>/undo/", admin_undo_payment),
+    path("admin/users/<int:user_id>/billing/diamond/", admin_send_diamond),
+    path("admin/users/<int:user_id>/billing/diamond/cancel/", admin_cancel_diamond),
+    path("admin/users/<int:user_id>/billing/record-payment/", admin_record_payment),
+    path("admin/users/<int:user_id>/billing/postpone/", admin_postpone),
     # Teacher scheduling helpers
     path("teacher/assignments/", teacher_assignments),
     path("teacher/availability/", teacher_availability),

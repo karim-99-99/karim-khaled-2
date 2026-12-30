@@ -98,24 +98,38 @@ def plan_catalog():
 
     currency = getattr(settings, "SUBSCRIPTION_CURRENCY", "SAR")
     gold_billing = public_gold_billing_info()
+    from billing.plan_engine import current_plan, plan_payload
+
+    snapshot = plan_payload(current_plan())
     out = []
     for plan, days in plan_days_map().items():
         row = {
             "id": plan,
             "label": PLAN_LABELS[plan],
             "label_en": PLAN_LABELS_EN[plan],
-            "days": days,
             "price": str(plan_price(plan)),
             "currency": currency,
             "auto_renew": False,
             "live_classes": plan in Subscription.LIVE_PLANS,
+            "available": plan != "silver",
+            "coming_soon": plan == "silver",
         }
         if plan == "gold":
-            row["installment_amount"] = str(gold_installment_amount())
-            row["installment_count"] = 3
-            row["installment_2_due"] = gold_billing["installment_2_due"]
-            row["installment_3_due"] = gold_billing["installment_3_due"]
+            gold_row = snapshot["installments"][0] if snapshot["installments"] else {}
+            row["price"] = snapshot["gold_price"]
+            row["full_price"] = snapshot["gold_full_price"]
+            row["full_saving"] = snapshot["gold_full_saving"]
+            row["discount_percent"] = snapshot["discount_percent"]
+            row["installment_amount"] = gold_row.get("amount") or str(gold_installment_amount())
+            row["installment_count"] = snapshot["installment_count"]
+            row["installments"] = snapshot["installments"]
+            row["season_end"] = snapshot["season_end"]
+            later = snapshot["later_due_dates"]
+            row["installment_2_due"] = later[0] if len(later) > 0 else None
+            row["installment_3_due"] = later[1] if len(later) > 1 else None
             row["collection_mode"] = gold_billing["collection_mode"]
+        if plan == "silver":
+            row["price"] = str(plan_price(plan))
         out.append(row)
     return out
 
@@ -123,6 +137,7 @@ def plan_catalog():
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def subscription_plans(request):
+    from billing.plan_engine import plan_payload
     from billing.stripe_catalog import public_gold_billing_info
 
     return Response(
@@ -131,6 +146,7 @@ def subscription_plans(request):
             "auto_renew": False,
             "plans": plan_catalog(),
             "gold_billing": public_gold_billing_info(),
+            "plan": plan_payload(),
             "payments_enabled": student_payments_enabled(),
             "payments_message": (
                 None if student_payments_enabled() else PAYMENTS_COMING_SOON_DETAIL
@@ -167,13 +183,25 @@ def _activate(student, plan, method="card", reference="", amount=0):
 def my_subscription(request):
     from billing.trial import billing_payload
 
+    from billing.plan_engine import access_message, quote_for, sync_unlocked_installments
+
     today = timezone.now().date()
+    profile = getattr(request.user, "billing_profile", None)
+    if profile is None:
+        from billing.models import StudentBillingProfile
+
+        profile = StudentBillingProfile.objects.filter(student=request.user).first()
+    if profile is not None:
+        sync_unlocked_installments(profile)
     sub = (
         request.user.subscriptions.filter(end_date__gte=today)
         .order_by("-end_date")
         .first()
     )
     billing = billing_payload(request.user)
+    if billing is not None:
+        billing.update(access_message(request.user))
+        billing["quote"] = quote_for(request.user)
     payments = {
         "payments_enabled": student_payments_enabled(),
         "payments_message": (
@@ -205,65 +233,62 @@ def checkout(request):
     - gold + pay_mode=full → Path B full-cash invoice/offer (990)
     - otherwise legacy DEV auto-activate until live keys are used broadly
     """
-    from billing.manual_offers import create_full_cash_for_student
-    from billing.stripe_catalog import stripe_configured
+    from billing.checkout import CheckoutError, start_checkout
+    from billing.models import DiamondOffer
     from billing.trial import billing_payload
+
+    plan = request.data.get("plan", "gold")
+    if plan == "silver":
+        return Response(
+            {"detail": "الباقة الفضية غير متاحة للدفع حالياً"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if request.data.get("amount") not in (None, ""):
+        return Response(
+            {"detail": "المبلغ يُحسب على السيرفر"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     if not student_payments_enabled():
         return payments_coming_soon_response()
 
-    plan = request.data.get("plan", "gold")
     method = (request.data.get("method") or "card").strip()
     if method not in ALLOWED_STUDENT_PAYMENT_METHODS:
         return Response(
             {"detail": "الدفع متاح بالبطاقة أو Apple Pay"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    # Record the wallet as a card payment. Stripe marks the invoice paid the same way.
-    method = "card"
-    pay_mode = (request.data.get("pay_mode") or request.data.get("mode") or "").strip()
-    if plan not in PLAN_LABELS:
+    if plan == "silver":
+        return Response(
+            {"detail": "الباقة الفضية غير متاحة للدفع حالياً"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if plan not in ("gold", "diamond"):
         return Response({"detail": "باقة غير صحيحة"}, status=status.HTTP_400_BAD_REQUEST)
 
-    if plan == "gold" and pay_mode in ("full", "full_cash", "once"):
-        offer = create_full_cash_for_student(student=request.user, actor=request.user)
-        payload = billing_payload(request.user)
-        note = (
-            "تم إنشاء فاتورة السداد الكامل."
-            if offer.hosted_invoice_url
-            else "تم تسجيل عرض السداد الكامل. أضف مفاتيح Stripe لفتح رابط الدفع."
+    pay_mode = (request.data.get("pay_mode") or request.data.get("mode") or "installment").strip()
+    offer = None
+    offer_id = request.data.get("diamond_offer_id")
+    if plan == "diamond" or offer_id:
+        offer = (
+            DiamondOffer.objects.filter(student=request.user, status=DiamondOffer.Status.SENT)
+            .order_by("-id")
+            .first()
         )
-        return Response(
-            {
-                "status": "full_cash_offer",
-                "note": note,
-                "pay_url": offer.hosted_invoice_url or "",
-                "offer_id": offer.id,
-                "stripe_configured": stripe_configured(),
-                "billing": payload,
-            },
-            status=201,
-        )
-
-    sub = _activate(
-        request.user,
-        plan,
-        method=method,
-        reference="DEV-AUTO",
-        amount=plan_price(plan),
-    )
-    payment = (
-        Payment.objects.filter(student=request.user, subscription=sub)
-        .order_by("-id")
-        .first()
-    )
+        if offer is None:
+            return Response({"detail": "لا توجد خطة مخصصة"}, status=400)
+    try:
+        attempt, pay_url = start_checkout(request, request.user, pay_mode or "installment", offer)
+    except CheckoutError as exc:
+        return Response({"detail": exc.detail}, status=exc.status)
+    billing = billing_payload(request.user)
     return Response(
         {
-            "status": "activated",
-            "note": "تم التفعيل تلقائياً (وضع التطوير). اربط بوابة الدفع لاحقاً.",
-            "subscription": SubscriptionSerializer(sub).data,
-            "billing": billing_payload(request.user),
-            "purchase": purchase_event_payload(payment),
+            "status": "checkout",
+            "pay_url": pay_url,
+            "session_id": attempt.session_id,
+            "amount": str(attempt.amount),
+            "billing": billing,
         },
         status=201,
     )
@@ -342,6 +367,10 @@ def request_my_free_trial(request):
             {"detail": "أكمل بياناتك قبل تفعيل الأسبوع المجاني"},
             status=status.HTTP_403_FORBIDDEN,
         )
+    from billing.plan_engine import season_closed
+
+    if season_closed(request.user):
+        return Response({"detail": "انتهى موسم التحصيلي"}, status=status.HTTP_403_FORBIDDEN)
 
     try:
         profile, sub = student_self_activate_free_trial(
@@ -725,12 +754,18 @@ def stripe_webhook(request):
 
     handled_inst = None
     handled_offer = None
+    checkout_id = None
     if etype == "invoice.paid":
         from billing.manual_offers import handle_stripe_offer_paid
 
         handled_inst = handle_stripe_invoice_paid(data_obj)
         if handled_inst is None:
             handled_offer = handle_stripe_offer_paid(data_obj)
+    elif etype == "checkout.session.completed":
+        from billing.checkout import confirm_checkout_session
+
+        attempt = confirm_checkout_session(data_obj if isinstance(data_obj, dict) else {})
+        checkout_id = attempt.id if attempt else None
 
     return Response(
         {
@@ -738,5 +773,35 @@ def stripe_webhook(request):
             "type": etype,
             "installment_id": handled_inst.id if handled_inst else None,
             "offer_id": handled_offer.id if handled_offer else None,
+            "checkout_id": checkout_id,
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def payment_status(request):
+    """Read-only. Typing the success URL does not mark a payment paid."""
+    from billing.models import CheckoutAttempt
+    from billing.plan_engine import access_message
+    from billing.trial import billing_payload
+
+    session_id = (request.query_params.get("session_id") or "").strip()
+    attempt = None
+    if session_id:
+        attempt = CheckoutAttempt.objects.filter(
+            session_id=session_id, student=request.user
+        ).first()
+    billing = billing_payload(request.user) or {}
+    billing.update(access_message(request.user))
+    paid = bool(attempt and attempt.status == "paid")
+    return Response(
+        {
+            "paid": paid,
+            "status": attempt.status if attempt else "missing",
+            "amount": str(attempt.amount) if attempt else None,
+            "access_message": billing.get("access_message") or "",
+            "access_until": billing.get("access_until"),
+            "billing": billing,
         }
     )

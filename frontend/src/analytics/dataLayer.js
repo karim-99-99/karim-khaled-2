@@ -85,7 +85,7 @@ export function trackBeginCheckout({ value = 990, currency = "SAR" } = {}) {
   const last = Number(readJson("maram_begin_checkout_at", 0));
   const now = Date.now();
   // React StrictMode remounts in development; ignore the duplicate within 2s.
-  if (Number.isFinite(last) && now - last < 2000) return false;
+  if (Number.isFinite(last) && now - last < 30000) return false;
   writeJson("maram_begin_checkout_at", now);
   pushDataLayer({
     event: "begin_checkout",

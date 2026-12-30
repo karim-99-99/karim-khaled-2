@@ -145,7 +145,7 @@ export default function Home() {
     };
   });
 
-  const ctaTo = user ? "/subscription" : "/register";
+  const ctaTo = "/activate";
   const courseTo = user ? "/courses" : "/login";
   // Daily tasks come from Tasks admin (phase 2) — empty until linked
   const homeworkTasks = dailyTasks.filter((t) => t.type === "homework");
@@ -280,8 +280,7 @@ export default function Home() {
           <p className="trial-home-strip__lead">أنت الآن على الاشتراك المجاني.</p>
           <ul className="trial-home-strip__list">
             <li>يمكنك مشاهدة شرح المعلمين المسجّل للحصة الأولى لكل مادة.</li>
-            <li>يمكنك حل تجميعات الفصل الأول لكل مادة.</li>
-            <li>سيتم التواصل معك لتحديد المواعيد الخاصة بك في الحصص المباشرة مع المعلمين.</li>
+            <li>أول درس من كل مادة بتجميعاته وواجبه.</li>
           </ul>
           <Link className="trial-home-strip__link" to="/courses">
             ادخل الدورات ←

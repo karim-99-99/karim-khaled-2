@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { BUSINESS } from "../legal/business";
@@ -45,6 +45,8 @@ const STATUS_AR = {
 export default function Subscription() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [payReturn, setPayReturn] = useState("");
   const [state, setState] = useState(null);
   const [catalog, setCatalog] = useState(null);
   const [plan, setPlan] = useState("gold");
@@ -68,8 +70,39 @@ export default function Subscription() {
   }, []);
 
   useEffect(() => {
-    trackBeginCheckout({ value: 990, currency: "SAR" });
-  }, []);
+    const payment = searchParams.get("payment");
+    const sessionId = searchParams.get("session_id");
+    if (payment === "cancel") {
+      setPayReturn("لم يكتمل الدفع");
+      return undefined;
+    }
+    if (payment !== "success" || !sessionId) return undefined;
+    setPayReturn("نتأكد من الدفع");
+    let stop = false;
+    const tick = () => {
+      client
+        .get("/subscription/payment-status/", { params: { session_id: sessionId } })
+        .then((res) => {
+          if (stop) return;
+          if (res.data?.paid) {
+            setPayReturn(
+              `تم الدفع وتفعيل اشتراكك · ${res.data.amount || ""} · ${res.data.access_message || ""}`,
+            );
+            load();
+            refreshUser();
+            return;
+          }
+          window.setTimeout(tick, 2000);
+        })
+        .catch(() => {
+          if (!stop) window.setTimeout(tick, 2000);
+        });
+    };
+    tick();
+    return () => {
+      stop = true;
+    };
+  }, [searchParams]);
 
   const plans = catalog?.plans || [];
   const selected = plans.find((p) => p.id === plan) || null;
@@ -137,6 +170,12 @@ export default function Subscription() {
       if (plan === "gold" && payMode === "full") {
         body.pay_mode = "full";
       }
+      const quote = billing?.quote?.options;
+      const amount =
+        plan === "gold" && payMode === "full"
+          ? quote?.full?.amount
+          : quote?.installment?.amount;
+      trackBeginCheckout({ value: Number(amount || 0), currency: "SAR" });
       const { data } = await client.post("/subscription/checkout/", body);
       if (data.pay_url) {
         markCheckoutStarted();
@@ -169,7 +208,15 @@ export default function Subscription() {
     setInstBusy(number);
     setMsg("");
     try {
-      const { data } = await client.post("/subscription/installments/open/", { number });
+      trackBeginCheckout({
+        value: Number(billing?.quote?.options?.installment?.amount || 0),
+        currency: "SAR",
+      });
+      const { data } = await client.post("/subscription/checkout/", {
+        plan: "gold",
+        method: "card",
+        pay_mode: "installment",
+      });
       if (data.pay_url) {
         markCheckoutStarted();
         window.location.href = data.pay_url;
@@ -218,30 +265,14 @@ export default function Subscription() {
   return (
     <div>
       <h1 style={{ fontSize: 32, marginBottom: 24 }}>اشتراكي</h1>
-
-      {canRequestTrial && !trialActive && !state?.active ? (
-        <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--primary)" }}>
-          <h2 style={{ fontSize: 20, marginBottom: 8 }}>الأسبوع المجاني</h2>
-          <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
-            طالب جديد؟ فعّل الأسبوع المجاني الآن، ويظهر لك أول درس من كل مادة في الصفحة الرئيسية.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={trialBusy}
-            onClick={requestFreeTrial}
-          >
-            {trialBusy ? "…" : "تفعيل الأسبوع المجاني"}
-          </button>
-        </div>
-      ) : null}
+      {payReturn ? <div className="banner" style={{ marginBottom: 16 }}>{payReturn}</div> : null}
 
       {showFreeWeek ? (
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>تم تفعيل الأسبوع المجاني</h2>
           <p style={{ color: "var(--text-muted)", marginBottom: 4 }}>أنت في فترة الأسبوع المجاني</p>
           <p style={{ fontWeight: 700, color: "var(--primary)" }}>
-            ينتهي في: {formatTrialEnd(billing.trial_ends_at)}
+            {billing.access_message || `ينتهي في: ${formatTrialEnd(billing.trial_ends_at)}`}
           </p>
           <p style={{ color: "var(--text-muted)", marginTop: 12, fontSize: 14 }}>
             خلال هذه الفترة يتاح لك أول درس من كل مادة. بعد انتهائها يمكنك إكمال الاشتراك المدفوع.
@@ -253,9 +284,8 @@ export default function Subscription() {
         <div className="card" style={{ padding: 24, marginBottom: 24, border: "2px solid var(--success)" }}>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>الاشتراك نشط</h2>
           <p style={{ color: "var(--text-muted)" }}>الباقة: {PLAN_AR[state.subscription.plan] || state.subscription.plan}</p>
-          <p style={{ color: "var(--text-muted)" }}>ينتهي في: {state.subscription.end_date}</p>
           <p style={{ fontWeight: 700, color: "var(--primary)", marginTop: 8 }}>
-            متبقي: {state.subscription.days_remaining} يوم
+            {billing?.access_message}
           </p>
           {billing?.content_unlock_frozen ? (
             <p className="banner" style={{ marginTop: 12 }}>
@@ -336,15 +366,37 @@ export default function Subscription() {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => {
+              onClick={async () => {
                 if (!paymentsEnabled) {
                   setMsg(paymentsMessage);
+                  return;
+                }
+                if (billing?.quote?.options?.remaining?.available) {
+                  trackBeginCheckout({
+                    value: Number(billing.quote.options.remaining.amount),
+                    currency: "SAR",
+                  });
+                  try {
+                    const { data } = await client.post("/subscription/checkout/", {
+                      plan: "gold",
+                      method: "card",
+                      pay_mode: "remaining",
+                    });
+                    if (data.pay_url) window.location.href = data.pay_url;
+                    else setMsg(data.detail || paymentsMessage);
+                  } catch (e) {
+                    setMsg(e.response?.data?.detail || paymentsMessage);
+                  }
                   return;
                 }
                 setPayMode(payMode === "full" ? "installments" : "full");
               }}
             >
-              {payMode === "full" ? "العودة للأقساط" : "أو ادفع كامل 990 ر.س دفعة واحدة"}
+              {billing?.quote?.options?.remaining?.available
+                ? `القسطان معًا ${billing.quote.options.remaining.amount} ريال`
+                : billing?.quote?.options?.full?.available
+                  ? `أو ادفع كامل ${billing.quote.options.full.amount} ر.س دفعة واحدة`
+                  : ""}
             </button>
           </div>
         </div>
@@ -408,7 +460,7 @@ export default function Subscription() {
 
       <h3 style={{ marginBottom: 16 }}>اختر الباقة</h3>
       <div className="grid grid-3" style={{ maxWidth: 760, marginBottom: 24 }}>
-        {plans.map((p) => (
+        {plans.filter((p) => p.id !== "silver").map((p) => (
           <div
             key={p.id}
             className="card"
@@ -432,7 +484,7 @@ export default function Subscription() {
             <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
               {p.id === "gold"
                 ? `أو 3× ${p.installment_amount || 330} ر.س`
-                : `لمدة ${p.days} يوماً · دفعة واحدة`}
+                : `دفعة واحدة · حتى ${p.season_end || ""}`}
             </div>
             <ul style={{ textAlign: "start", fontSize: 13, marginTop: 10, paddingInlineStart: 18 }}>
               {(PLAN_FEATURES[p.id] || []).map((f) => (
@@ -490,7 +542,7 @@ export default function Subscription() {
                 <div className="card checkout-summary">
                   <div className="checkout-summary__row">
                     <span>الباقة</span>
-                    <strong>{selected.label} ({selected.days} يوماً)</strong>
+                    <strong>{selected.label}</strong>
                   </div>
                   <div className="checkout-summary__row">
                     <span>المبلغ المستحق الآن</span>

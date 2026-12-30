@@ -157,9 +157,11 @@ export default function Profile() {
             <Info
               label="الاشتراك"
               value={
-                subActive
-                  ? `نشط${sub?.end_date ? ` — ينتهي ${sub.end_date}` : ""}`
-                  : "غير مشترك"
+                user.billing?.access_message
+                  ? user.billing.access_message
+                  : subActive
+                    ? "الاشتراك نشط"
+                    : "غير مشترك"
               }
             />
           )}

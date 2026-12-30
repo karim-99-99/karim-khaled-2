@@ -43,12 +43,12 @@ class ManualBillingPathsTests(TestCase):
             {"plan": "gold", "method": "card", "pay_mode": "full"},
             format="json",
         )
-        self.assertEqual(res.status_code, 201, res.data)
-        self.assertEqual(res.data["status"], "full_cash_offer")
-        offer = ManualBillingOffer.objects.get(student=self.student)
+        self.assertEqual(res.status_code, 503, res.data)
+        from billing.manual_offers import create_full_cash_for_student
+
+        offer = create_full_cash_for_student(student=self.student, actor=self.student)
         self.assertEqual(offer.kind, ManualBillingOffer.Kind.FULL_CASH)
         self.assertEqual(offer.amount, Decimal("990.00"))
-        self.assertEqual(offer.status, ManualBillingOffer.Status.OPEN)
 
         mark_manual_offer_paid(offer, reference="CASH-TEST", actor=self.admin)
         offer.refresh_from_db()

@@ -24,7 +24,30 @@ function applySeats(root, seatsLeft) {
   });
 }
 
-export default function HandoffLanding({ ctaTo = "/register" }) {
+const FREE_WEEK = "أسبوعك المجاني: أول درس من كل مادة مفتوح لك 7 أيام، بدون دفع";
+
+function applyPlanCopy(root, plan) {
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    let t = node.nodeValue || "";
+    if (t.includes("جرّب كأنك مشترك")) node.nodeValue = FREE_WEEK;
+    if (t.includes("تحضر الحصص المباشرة")) {
+      node.nodeValue = "أول درس من كل مادة، وتجميعات الدرس الأول، وواجب الدرس الأول";
+    }
+    if (plan?.installment_count) {
+      t = node.nodeValue || "";
+      node.nodeValue = t
+        .replace(/3 دفعات/g, `${plan.installment_count} دفعات`)
+        .replace(/990/g, String(plan.full_price || plan.price || "990"))
+        .replace(/330/g, String(plan.installment_amount || "330"));
+    }
+  }
+}
+
+export default function HandoffLanding({ ctaTo = "/activate" }) {
   const rootRef = useRef(null);
   const navigate = useNavigate();
 
@@ -68,6 +91,16 @@ export default function HandoffLanding({ ctaTo = "/register" }) {
     };
 
     let cancelled = false;
+    let goldPlan = null;
+    const refreshCopy = () => applyPlanCopy(root, goldPlan);
+    client
+      .get("/subscription/plans/")
+      .then((res) => {
+        goldPlan = (res.data?.plans || []).find((p) => p.id === "gold") || null;
+        if (!cancelled) refreshCopy();
+      })
+      .catch(() => refreshCopy());
+
     client
       .get("/public/landing-stats/")
       .then((res) => {
@@ -93,7 +126,8 @@ export default function HandoffLanding({ ctaTo = "/register" }) {
       if (
         label.includes("احجز مقعدك") ||
         label.includes("سجّل الحين") ||
-        label.includes("احجز مقعدك الآن")
+        label.includes("احجز مقعدك الآن") ||
+        label.includes("جرّب الأسبوع")
       ) {
         e.preventDefault();
         navigate(ctaTo);
@@ -106,7 +140,10 @@ export default function HandoffLanding({ ctaTo = "/register" }) {
     }
 
     ensureChrome();
-    const observer = new MutationObserver(() => ensureChrome());
+    const observer = new MutationObserver(() => {
+      ensureChrome();
+      refreshCopy();
+    });
     observer.observe(root, { childList: true, subtree: true });
 
     root.addEventListener("click", onClick);

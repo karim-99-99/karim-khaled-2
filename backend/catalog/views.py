@@ -186,6 +186,12 @@ class LessonViewSet(viewsets.ModelViewSet):
 def lesson_locked_for(user, lesson):
     from core.access import lesson_is_free_preview, user_has_full_content_access
 
+    from core.access import student_subject_allowed, student_trial_expired_unpaid
+
+    if not student_subject_allowed(user, lesson.subject):
+        return True
+    if student_trial_expired_unpaid(user):
+        return True
     if user_has_full_content_access(user):
         return False
     return not lesson_is_free_preview(lesson)

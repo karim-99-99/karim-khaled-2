@@ -18,19 +18,52 @@ export default function ActivateTrial() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!user) return;
     setReady(true);
   }, [user]);
 
   useEffect(() => {
-    if (!user || !ready) return undefined;
-    // Free week already started on signup — leave this page unless we just activated.
-    if (!needsTrialActivation(user) && !justActivated) {
+    if (!ready) return undefined;
+    if (!user) {
+      const root = rootRef.current;
+      if (!root) return undefined;
+      const onGuest = (e) => {
+        const a = e.target.closest("a,button");
+        if (!a || !root.contains(a)) return;
+        const label = (a.textContent || "").replace(/\s+/g, " ").trim();
+        if (label.includes("فعّل الأسبوع المجاني") || label.includes("ابدأ الأسبوع المجاني")) {
+          e.preventDefault();
+          navigate("/register?next=/activate");
+        }
+      };
+      root.querySelectorAll("a,button").forEach((el) => {
+        if ((el.textContent || "").includes("فعّل الأسبوع المجاني")) {
+          el.textContent = "ابدأ الأسبوع المجاني";
+        }
+      });
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const t = node.nodeValue || "";
+        if (t.includes("احضر الحصص المباشرة")) {
+          node.nodeValue = "أسبوعك المجاني: أول درس من كل مادة مفتوح لك 7 أيام، بدون دفع";
+        }
+      }
+      root.addEventListener("click", onGuest);
+      return () => root.removeEventListener("click", onGuest);
+    }
+    if (!needsTrialActivation(user) && !justActivated && !(user.billing?.trial_active || user.billing?.trial_ended)) {
       return undefined;
     }
 
     const root = rootRef.current;
     if (!root) return undefined;
+    if (user.billing?.trial_active || user.billing?.trial_ended) {
+      root.querySelectorAll("a,button").forEach((el) => {
+        if ((el.textContent || "").includes("فعّل الأسبوع المجاني")) {
+          el.textContent = "اختر طريقة الدفع";
+        }
+      });
+    }
 
     const initial = (user.full_name || "م").trim().charAt(0) || "م";
     root.querySelectorAll("header span").forEach((el) => {
@@ -69,8 +102,12 @@ export default function ActivateTrial() {
       const label = (a.textContent || "").replace(/\s+/g, " ").trim();
       const href = (a.getAttribute?.("href") || "").trim();
 
-      if (label.includes("فعّل الأسبوع المجاني")) {
+      if (label.includes("فعّل الأسبوع المجاني") || label.includes("اختر طريقة الدفع")) {
         e.preventDefault();
+        if (label.includes("اختر طريقة الدفع") || user?.billing?.trial_active || user?.billing?.trial_ended) {
+          navigate("/subscription");
+          return;
+        }
         activate(e);
         return;
       }
@@ -114,9 +151,22 @@ export default function ActivateTrial() {
     return () => root.removeEventListener("click", onClick);
   }, [busy, justActivated, navigate, ready, refreshUser, user]);
 
-  if (!user) return <Navigate to="/login" replace />;
-  if (ready && !needsTrialActivation(user) && !justActivated && !modalOpen) {
-    return <Navigate to={user.billing?.trial_ended ? "/subscription" : "/"} replace />;
+  const paid = Boolean(user?.billing?.installment_1_paid || (user?.has_active_subscription && !user?.billing?.trial_active && user?.billing?.trial_started_at && user?.billing?.installment_1_paid));
+  if (user && paid) return <Navigate to="/subscription" replace />;
+  if (user?.role === "student" && user.profile_complete === false) {
+    return <Navigate to="/complete-profile" replace />;
+  }
+  if (
+    user &&
+    ready &&
+    !needsTrialActivation(user) &&
+    !justActivated &&
+    !modalOpen &&
+    (user.billing?.trial_active || user.billing?.trial_ended)
+  ) {
+    // Stay so the button can say choose a payment method.
+  } else if (user && ready && !needsTrialActivation(user) && !justActivated && !modalOpen) {
+    return <Navigate to="/" replace />;
   }
 
   return (

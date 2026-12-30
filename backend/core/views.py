@@ -115,6 +115,15 @@ def video_token(request, bunny_id):
 
     user = request.user if request.user.is_authenticated else None
 
+    from core.access import student_subject_allowed, student_trial_expired_unpaid
+
+    if user is not None and lesson is not None and not student_subject_allowed(user, lesson.subject):
+        return Response({"detail": "غير مشمولة في خطتك"}, status=status.HTTP_403_FORBIDDEN)
+    if user is not None and student_trial_expired_unpaid(user):
+        return Response(
+            {"detail": "انتهى الأسبوع المجاني. صفحة الدفع ما زالت متاحة."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     allowed = is_free or user_has_full_content_access(user)
 
     if not allowed:

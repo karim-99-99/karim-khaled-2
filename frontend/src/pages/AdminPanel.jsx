@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BillingFollowTab, PaymentPlanTab } from "./AdminBillingTools";
 import client, { warmApi } from "../api/client";
 import { resolveSubjectKey } from "../theme/subjects";
 import {
@@ -227,6 +228,8 @@ export default function AdminPanel() {
           ["parent-reports", "تقارير الأولياء"],
           ["subs", "الاشتراكات"],
           ["payments", "المدفوعات"],
+          ["plan", "خطة الدفع"],
+          ["follow", "متابعة الدفع"],
         ].map(([v, t]) => (
           <span key={v} className={`chip ${tab === v ? "active" : ""}`} onClick={() => setTab(v)}>{t}</span>
         ))}
@@ -238,6 +241,8 @@ export default function AdminPanel() {
       {tab === "parent-reports" && <ParentReportsTab />}
       {tab === "subs" && <SubsTab />}
       {tab === "payments" && <PaymentsTab />}
+      {tab === "plan" && <PaymentPlanTab />}
+      {tab === "follow" && <BillingFollowTab />}
     </div>
   );
 }

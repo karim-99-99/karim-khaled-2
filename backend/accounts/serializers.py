@@ -91,11 +91,15 @@ class UserSerializer(serializers.ModelSerializer):
         return is_silver_student(obj)
 
     def get_billing(self, obj):
+        from billing.plan_engine import access_message, quote_for
         from billing.trial import billing_payload
 
         if not getattr(obj, "is_student", False):
             return None
-        return billing_payload(obj)
+        payload = billing_payload(obj) or {}
+        payload.update(access_message(obj))
+        payload["quote"] = quote_for(obj)
+        return payload
 
     def get_editable_subject_ids(self, obj):
         from core.access import teacher_can_edit_content, teacher_subject_ids

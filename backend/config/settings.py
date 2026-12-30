@@ -231,6 +231,8 @@ SUBSCRIPTION_DAYS = {
 # Student self-serve checkout / installment / offer pay links.
 # Free-week request stays available; paid flows show "coming soon" until enabled.
 STUDENT_PAYMENTS_ENABLED = env_bool("STUDENT_PAYMENTS_ENABLED", False)
+# DEBUG only. Empty means the real Asia/Riyadh day. Used to test season windows.
+BILLING_SIMULATED_TODAY = env("BILLING_SIMULATED_TODAY", "")
 
 # --- Stripe (Test keys locally; Live only on the server). Never commit real keys. ---
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", "")

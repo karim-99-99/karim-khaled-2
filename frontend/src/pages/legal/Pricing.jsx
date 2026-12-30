@@ -1,11 +1,17 @@
-﻿import { Link } from "react-router-dom";
-import { useAuth } from "../../auth/AuthContext";
+﻿import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { whatsappHref } from "../../legal/business";
+import { fetchPlans } from "../../utils/plans";
 import "../../styles/pricing-exact.css";
 
 export default function Pricing() {
-  const { user } = useAuth();
-  const ctaTo = user ? "/subscription" : "/register";
+  const ctaTo = "/activate";
+  const [gold, setGold] = useState(null);
+  useEffect(() => {
+    fetchPlans()
+      .then((data) => setGold((data.plans || []).find((p) => p.id === "gold") || null))
+      .catch(() => setGold(null));
+  }, []);
   const wa = whatsappHref("مرحبا، أحتاج باقة مخصصة مع مرام");
 
   return (
@@ -47,12 +53,13 @@ export default function Pricing() {
             <span className="save">وفّر 510 ريال</span>
           </div>
           <div className="price">
-            <strong>990</strong>
+            <strong>{gold?.full_price || gold?.price || "—"}</strong>
             <span>ريال</span>
             <s>1500 ريال</s>
           </div>
           <div className="inst">
-            💳 أو قسّطها على <b>3 دفعات</b> × <b>330 ريال</b>
+            💳 أو قسّطها على <b>{gold?.installment_count || "—"} دفعات</b> × <b>{gold?.installment_amount || "—"} ريال</b>
+            <div>خصم {gold?.discount_percent || 5}% عند الدفع مرة واحدة</div>
           </div>
           <div className="per" style={{ marginTop: 10 }}>
             📅 صالحة حتى نهاية اختبار التحصيلي — الفترة الثانية

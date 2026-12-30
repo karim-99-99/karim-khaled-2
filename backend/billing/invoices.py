@@ -297,18 +297,21 @@ def mark_installment_paid(
 
     if row.number == 1:
         profile.installment_1_paid_at = now
-        # Extend gold access through end of cohort (installment 3 due + buffer year days).
-        days = int((getattr(settings, "SUBSCRIPTION_DAYS", {}) or {}).get("gold", 365))
+        from billing.plan_engine import lock_student_plan, season_end_for
+
+        lock_student_plan(profile.student)
+        season_end = season_end_for(profile.student)
         today = timezone.localdate()
         if sub:
-            sub.end_date = max(sub.end_date, today + timedelta(days=days))
-            sub.save(update_fields=["end_date"])
+            sub.end_date = season_end
+            sub.plan = Subscription.Plan.GOLD
+            sub.save(update_fields=["end_date", "plan"])
         else:
             Subscription.objects.create(
                 student_id=profile.student_id,
                 plan=Subscription.Plan.GOLD,
                 start_date=today,
-                end_date=today + timedelta(days=days),
+                end_date=season_end,
             )
     elif row.number == 2:
         profile.installment_2_paid_at = now
@@ -328,15 +331,20 @@ def refresh_overdue_freezes(*, profile_id: int | None = None) -> int:
     Freeze new lesson unlocks when installment 2 or 3 is overdue and unpaid.
     Installment 1 overdue does not freeze (student still on/after trial pay wall).
     """
-    today = timezone.localdate()
+    from billing.clock import billing_today
+
+    today = billing_today()
     qs = StudentBillingProfile.objects.all()
     if profile_id:
         qs = qs.filter(id=profile_id)
 
     frozen = 0
     for profile in qs:
+        from billing.clock import billing_today
+
+        today = billing_today()
         overdue_later = profile.installments.filter(
-            number__in=[2, 3],
+            number__gte=2,
             due_date__lt=today,
         ).exclude(status=InstallmentInvoice.Status.PAID).exclude(
             status=InstallmentInvoice.Status.VOID
