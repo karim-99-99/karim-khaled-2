@@ -67,7 +67,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://api.maramedu.com/api/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
