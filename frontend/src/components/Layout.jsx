@@ -359,7 +359,7 @@ export default function Layout() {
         <div className="header-actions">
           {user ? (
             <>
-              <Link to="/profile" className="btn btn-ghost btn-sm" title="الملف الشخصي">
+              <Link to="/profile" className="btn btn-ghost btn-sm header-account" title="الملف الشخصي">
                 حسابي
               </Link>
               <button className="btn btn-ghost btn-sm" onClick={handleLogout}>

@@ -233,6 +233,40 @@ def _task_href(item: dict) -> str:
     return f"{base}?levels=easy,medium&tiers=gold"
 
 
+def _mark_upcoming_sessions(user, days_map, today, now):
+    """Future class days stay visible on the week strip as «حصة»."""
+    group_ids = student_group_ids(user)
+    if not group_ids:
+        return
+    sessions = (
+        group_sessions_qs(group_ids)
+        .select_related("subject")
+        .order_by("start_time", "id")
+    )
+    for session in sessions:
+        if session_ended(session, now):
+            continue
+        local = to_riyadh(session.start_time)
+        if local is None or local.date() < today:
+            continue
+        bucket = days_map.setdefault(
+            local.date(),
+            {
+                "date": local.date().isoformat(),
+                "sessions": [],
+                "tasks": [],
+                "subject_ids": [],
+                "subject_names": [],
+            },
+        )
+        bucket["upcoming"] = True
+        if session.id not in bucket["sessions"]:
+            bucket["sessions"].append(session.id)
+        if session.subject_id and session.subject_id not in bucket["subject_ids"]:
+            bucket["subject_ids"].append(session.subject_id)
+            bucket["subject_names"].append(session.subject.name if session.subject_id else "")
+
+
 def _build_ended_sessions(user, now):
     group_ids = student_group_ids(user)
     if not group_ids:
@@ -491,6 +525,10 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
     current = current_daily_tasks_for_student(user, now=now)
     days_map = current["days_map"]
     today = to_riyadh(now).date()
+    today_tasks = current["tasks"]
+    today_done = sum(1 for t in today_tasks if t.get("is_done"))
+    today_total = len(today_tasks)
+    _mark_upcoming_sessions(user, days_map, today, now)
     week_start = _week_start_saturday(today)
     week_days = []
     week_done = 0
@@ -505,6 +543,11 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
         }
         is_today = d == today
         status, done, total = _day_status(b, is_today=is_today, now=now)
+        if is_today and today_total:
+            done = today_done
+            total = today_total
+            status = "today"
+        upcoming = d > today and bool(b.get("sessions") or b.get("upcoming"))
         if total:
             week_done += done
             week_total += total
@@ -514,9 +557,10 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
                 "day": d.day,
                 "weekday": _AR_WEEKDAYS[d.weekday()],
                 "is_today": is_today,
-                "status": status if total or is_today else "empty",
+                "status": status if total or is_today else ("class" if upcoming else "empty"),
                 "done": done,
                 "total": total,
+                "has_class": upcoming or bool(b.get("sessions")),
                 "pct": int(round(100 * done / total)) if total else 0,
                 "subject_ids": b.get("subject_ids") or [],
                 "subject_names": b.get("subject_names") or [],
@@ -525,9 +569,6 @@ def build_daily_tasks_page(user, *, now=None, past_limit=7, past_offset=0):
             }
         )
 
-    today_tasks = current["tasks"]
-    today_done = sum(1 for t in today_tasks if t.get("is_done"))
-    today_total = len(today_tasks)
     subject_today = " · ".join(current.get("subject_names") or []) or ""
 
     # Past days (before today), most recent first

@@ -19,7 +19,7 @@ import "../styles/simulator-exact.css";
 const DIFFICULTY_PRESETS = [
   { id: "easy", label: "سهل", hint: "٦٠٪ سهل · ٣٥٪ متوسط · ٥٪ صعب", cls: "easy" },
   { id: "medium", label: "متوسط", hint: "40% سهل · 60% متوسط", cls: "med" },
-  { id: "advanced", label: "متقدم", hint: "٢٥٪ سهل · ٥٥٪ متوسط · ٢٠٪ صعب", cls: "adv" },
+  { id: "advanced", label: "صعب", hint: "٢٥٪ سهل · ٥٥٪ متوسط · ٢٠٪ صعب", cls: "adv" },
   { id: "challenge", label: "تحدي", hint: "١٠٪ سهل · ٤٠٪ متوسط · ٥٠٪ صعب", cls: "ch" },
 ];
 

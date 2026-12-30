@@ -83,9 +83,25 @@ def student_subject_allowed(user, subject) -> bool:
     )
     if lock is None or lock.kind != StudentPlanLock.Kind.DIAMOND:
         return True
-    allowed = set(lock.subjects or [])
-    key = getattr(subject, "theme_key", None) or getattr(subject, "slug", None) or subject
-    return str(key) in allowed or str(getattr(subject, "id", "")) in allowed
+    allowed = {str(item) for item in (lock.subjects or [])}
+    aliases = {
+        "bio": "biology",
+        "biology": "biology",
+        "phys": "physics",
+        "physics": "physics",
+        "chem": "chemistry",
+        "chemistry": "chemistry",
+        "math": "math",
+    }
+    keys = {
+        str(getattr(subject, "theme_key", "") or ""),
+        str(getattr(subject, "slug", "") or ""),
+        str(getattr(subject, "id", "") or ""),
+        str(subject or ""),
+    }
+    normalized = {aliases.get(key, key) for key in keys if key}
+    allowed_norm = {aliases.get(key, key) for key in allowed}
+    return bool(normalized & allowed_norm)
 
 
 def user_has_full_content_access(user) -> bool:

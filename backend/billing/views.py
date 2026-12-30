@@ -191,7 +191,11 @@ def my_subscription(request):
         from billing.models import StudentBillingProfile
 
         profile = StudentBillingProfile.objects.filter(student=request.user).first()
-    if profile is not None:
+    if getattr(request.user, "is_student", False):
+        from billing.settlement import _ensure_rows, _profile
+
+        profile = _profile(request.user)
+        _ensure_rows(profile)
         sync_unlocked_installments(profile)
     sub = (
         request.user.subscriptions.filter(end_date__gte=today)

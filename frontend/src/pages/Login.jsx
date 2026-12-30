@@ -10,6 +10,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -58,10 +59,12 @@ export default function Login() {
 
         <form onSubmit={submit}>
           <div className="form-group">
-            <label>البريد الإلكتروني</label>
+            <label htmlFor="login-email">البريد الإلكتروني</label>
             <input
+              id="login-email"
               className="form-control"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoCapitalize="none"
@@ -71,14 +74,19 @@ export default function Login() {
             />
           </div>
           <div className="form-group">
-            <label>كلمة المرور</label>
+            <label htmlFor="login-password">كلمة المرور</label>
             <input
+              id="login-password"
               className="form-control"
-              type="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword((v) => !v)}>
+              {showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+            </button>
           </div>
           {error && <div className="error-text">{error}</div>}
           <button className="btn btn-primary btn-block" disabled={busy}>

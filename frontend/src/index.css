@@ -3162,6 +3162,10 @@ html[dir="ltr"] .pricing-card__badge {
 }
 .site-footer__col a {
   color: #e8f0ff;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
 }
 .site-footer__col a:hover {
   color: var(--accent);

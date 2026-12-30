@@ -152,12 +152,17 @@ def admin_record_payment(request, user_id):
         return Response({"detail": "رقم العملية مسجّل قبل كده"}, status=400)
     method_label = (request.data.get("method") or "transfer").strip()
     pay_kind = (request.data.get("pay_kind") or "installment").strip()
+    from billing.settlement import _ensure_rows, _profile
+
+    _ensure_rows(_profile(student))
     quote = quote_for(student)
     offer = (
         DiamondOffer.objects.filter(student=student, status=DiamondOffer.Status.SENT)
         .order_by("-id")
         .first()
     )
+    if request.data.get("plan") == "diamond" and offer is None:
+        return Response({"detail": "لا توجد خطة مخصصة"}, status=400)
     if offer and request.data.get("plan") == "diamond":
         if pay_kind == "full":
             amount = offer.full_price
@@ -193,6 +198,7 @@ def admin_record_payment(request, user_id):
         method=Payment.Method.MANUAL,
         actor=request.user,
         note=f"{method_label} · {request.data.get('paid_on') or billing_today().isoformat()}",
+        diamond_offer=offer if request.data.get("plan") == "diamond" else None,
     )
     AdminAuditLog.objects.create(
         actor=request.user,

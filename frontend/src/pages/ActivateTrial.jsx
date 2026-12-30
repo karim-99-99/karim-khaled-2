@@ -102,6 +102,11 @@ export default function ActivateTrial() {
       const label = (a.textContent || "").replace(/\s+/g, " ").trim();
       const href = (a.getAttribute?.("href") || "").trim();
 
+      if (label.includes("تواصل")) {
+        e.preventDefault();
+        window.location.href = "https://t.me/MARAMEDU0";
+        return;
+      }
       if (label.includes("فعّل الأسبوع المجاني") || label.includes("اختر طريقة الدفع")) {
         e.preventDefault();
         if (label.includes("اختر طريقة الدفع") || user?.billing?.trial_active || user?.billing?.trial_ended) {

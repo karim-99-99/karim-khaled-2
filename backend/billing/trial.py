@@ -48,6 +48,38 @@ def _riyadh_day_end_exclusive_utc(day: date_cls) -> datetime:
     )
 
 
+SUBJECT_LABELS = {
+    "math": "رياضيات",
+    "physics": "فيزياء",
+    "chemistry": "كيمياء",
+    "biology": "أحياء",
+}
+
+
+def diamond_offer_payload(user):
+    from billing.models import DiamondOffer
+
+    offer = (
+        DiamondOffer.objects.filter(student=user, status=DiamondOffer.Status.SENT)
+        .order_by("-id")
+        .first()
+    )
+    if offer is None:
+        return None
+    amounts = [str(a) for a in (offer.installment_amounts or [])]
+    subjects = list(offer.subjects or [])
+    return {
+        "id": offer.id,
+        "subjects": subjects,
+        "subject_labels": [SUBJECT_LABELS.get(key, key) for key in subjects],
+        "price": str(offer.list_price),
+        "full_price": str(offer.full_price),
+        "installments": amounts,
+        "first_installment": amounts[0] if amounts else None,
+        "credit": str(offer.credit_amount),
+    }
+
+
 def billing_payload(user) -> dict | None:
     """Safe public/admin summary of a student's billing profile."""
     if user is None or not getattr(user, "is_student", False):
@@ -84,6 +116,7 @@ def billing_payload(user) -> dict | None:
             "content_unlock_frozen": False,
             "installments": [],
             "offers": offers_payload(user),
+            "diamond_offer": diamond_offer_payload(user),
             "pay_url": "",
             "next_installment": None,
             "telegram_text": TRIAL_TELEGRAM_TEXT,
@@ -167,6 +200,7 @@ def billing_payload(user) -> dict | None:
         else None,
         "installments": installments,
         "offers": offers_payload(user),
+        "diamond_offer": diamond_offer_payload(user),
         "pay_url": (open_pay or next_due or {}).get("hosted_invoice_url") or "",
         "next_installment": next_due,
         "telegram_text": TRIAL_TELEGRAM_TEXT,

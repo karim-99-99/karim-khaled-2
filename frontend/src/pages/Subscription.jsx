@@ -117,6 +117,7 @@ export default function Subscription() {
   const showFreeWeek = Boolean(
     billing?.first_lesson_only || (trialActive && !billing?.installment_1_paid),
   );
+  const paymentsReady = state != null || catalog != null;
   const paymentsEnabled =
     state?.payments_enabled ?? catalog?.payments_enabled ?? false;
   const paymentsMessage =
@@ -298,11 +299,65 @@ export default function Subscription() {
         </div>
       ) : null}
 
-      {!paymentsEnabled && (
+      {!paymentsReady ? <div className="spinner">جاري التحميل…</div> : null}
+
+      {paymentsReady && !paymentsEnabled && (
         <div className="banner" style={{ marginBottom: 24 }}>
           {paymentsMessage}
         </div>
       )}
+
+      {billing?.diamond_offer ? (
+        <div className="card" style={{ padding: 24, marginBottom: 24 }}>
+          <h2 style={{ fontSize: 20, marginBottom: 8 }}>خطة مخصصة لك</h2>
+          <p>المواد: {(billing.diamond_offer.subject_labels || []).join("، ")}</p>
+          <p>السعر: {billing.diamond_offer.price} ريال</p>
+          <p>دفعة واحدة: {billing.diamond_offer.full_price} ريال</p>
+          <p>القسط الأول: {billing.diamond_offer.first_installment} ريال</p>
+          <p style={{ color: "var(--text-muted)", fontSize: 14 }}>
+            الخطة الذهبية ليست فردية، بل في مجموعة من 10 طلاب أو أقل
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={async () => {
+              if (!paymentsEnabled) {
+                setMsg(paymentsMessage);
+                return;
+              }
+              try {
+                const { data } = await client.post("/subscription/checkout/", {
+                  plan: "diamond",
+                  diamond_offer_id: billing.diamond_offer.id,
+                  pay_mode: "installment",
+                  method: "card",
+                });
+                if (data.pay_url) window.location.href = data.pay_url;
+                else setMsg(data.detail || paymentsMessage);
+              } catch (e) {
+                setMsg(e.response?.data?.detail || paymentsMessage);
+              }
+            }}
+          >
+            ادفع القسط {billing.diamond_offer.first_installment} ريال
+          </button>{" "}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={async () => {
+              if (!window.confirm("إلغاء الخطة المخصصة والعودة للخطة الذهبية؟")) return;
+              try {
+                await client.post("/subscription/diamond/cancel/");
+                load();
+              } catch (e) {
+                setMsg(e.response?.data?.detail || "تعذّر الإلغاء");
+              }
+            }}
+          >
+            إلغاء والعودة للخطة الذهبية
+          </button>
+        </div>
+      ) : null}
 
       {showInstallments && (
         <div className="card" style={{ padding: 24, marginBottom: 24 }}>
@@ -310,7 +365,7 @@ export default function Subscription() {
           <p style={{ color: "var(--text-muted)", marginBottom: 16, fontSize: 14 }}>
             {billing?.billing_mode === "manual"
               ? "أقساط بمواعيد مخصصة من الإدارة"
-              : "3 دفعات × 330 ر.س · بعد التجربة ثم 1 مارس ثم 1 أبريل"}
+              : `${installments.length} دفعات · ${installments.map((row) => `${row.amount} ريال`).join(" ثم ")}`}
           </p>
           <p style={{ color: "var(--text-muted)", marginBottom: 16, fontSize: 14 }}>
             الدفع من صفحة الفاتورة بالبطاقة أو Apple Pay. زر Apple Pay يظهر على الآيفون أو الماك إذا كان مفعّلاً على الجهاز.
@@ -395,7 +450,7 @@ export default function Subscription() {
               {billing?.quote?.options?.remaining?.available
                 ? `القسطان معًا ${billing.quote.options.remaining.amount} ريال`
                 : billing?.quote?.options?.full?.available
-                  ? `أو ادفع كامل ${billing.quote.options.full.amount} ر.س دفعة واحدة`
+                  ? `أو ادفع كامل ${billing.quote.options.full.amount} ريال دفعة واحدة`
                   : ""}
             </button>
           </div>

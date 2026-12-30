@@ -188,7 +188,11 @@ class RegisterSerializer(serializers.ModelSerializer):
             "school_name",
             "school_type",
         ]
-        extra_kwargs = {"email": {"validators": []}}
+        extra_kwargs = {
+            "email": {"validators": []},
+            "gender": {"required": True, "allow_blank": False},
+            "school_type": {"required": True, "allow_blank": False},
+        }
 
     def validate_email(self, value):
         value = (value or "").strip().lower()
@@ -198,8 +202,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate_phone(self, value):
         normalized = normalize_phone(value)
-        if len(normalized) < 10:
-            raise serializers.ValidationError("رقم الجوال غير صحيح")
+        if not (normalized.startswith("05") and len(normalized) == 10):
+            raise serializers.ValidationError("رقم الجوال لازم يكون 9 أرقام ويبدأ بـ 5")
         for candidate in phones_match_query(value):
             if User.objects.filter(phone=candidate).exists():
                 raise serializers.ValidationError("رقم الجوال مسجل بالفعل")
@@ -234,6 +238,11 @@ class RegisterSerializer(serializers.ModelSerializer):
         allowed = {User.SchoolType.GOVERNMENT, User.SchoolType.PRIVATE}
         if value not in allowed:
             raise serializers.ValidationError("اختر نوع المدرسة")
+        return value
+
+    def validate_gender(self, value):
+        if value not in {User.Gender.MALE, User.Gender.FEMALE}:
+            raise serializers.ValidationError("اختر الجنس")
         return value
 
     def validate(self, attrs):

@@ -4,23 +4,27 @@ import client from "../api/client";
 import bodyHtml from "../pages/handoff/landing-offer.body.html?raw";
 import "../pages/handoff/landing-offer.scoped.css";
 
+function seatNodes(root) {
+  return [...root.querySelectorAll("span.sc-interp")].filter((el) =>
+    (el.parentElement?.textContent || "").includes("تبقى"),
+  );
+}
+
 function applySeats(root, seatsLeft) {
-  if (!root || seatsLeft == null || Number.isNaN(Number(seatsLeft))) return;
-  const n = String(Math.max(0, Math.min(10, Number(seatsLeft))));
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const node of nodes) {
-    const t = node.nodeValue || "";
-    if (!/تبقى/.test(t) && !/\bمن 10\b/.test(t) && !/مقاعد/.test(t)) continue;
-    // Replace standalone marketing seat counts that ship as 7 in the mockup.
-    node.nodeValue = t
-      .replace(/تبقى\s*7\s*من\s*10/g, `تبقى ${n} من 10`)
-      .replace(/تبقى\s*7(\s*مقاعد)/g, `تبقى ${n}$1`)
-      .replace(/(تبقى\s*)7(\s*\n|\s*$)/g, `$1${n}$2`);
+  if (!root) return;
+  const nodes = seatNodes(root);
+  if (seatsLeft == null || Number.isNaN(Number(seatsLeft))) {
+    nodes.forEach((el) => {
+      const box = el.parentElement;
+      if (box) box.style.display = "none";
+    });
+    return;
   }
-  root.querySelectorAll("[data-seats-left]").forEach((el) => {
+  const n = String(Math.max(0, Math.min(10, Number(seatsLeft))));
+  nodes.forEach((el) => {
+    el.dataset.seatsLeft = "1";
     el.textContent = n;
+    if (el.parentElement) el.parentElement.style.display = "";
   });
 }
 
@@ -54,6 +58,24 @@ export default function HandoffLanding({ ctaTo = "/activate" }) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
+    root.querySelectorAll('a[aria-label="الدعم الفني على تيليجرام"] span:last-child').forEach((el) => {
+      el.classList.add("support-label");
+    });
+    root.querySelectorAll("div").forEach((el) => {
+      if ((el.textContent || "").trim() === "+8000" && el.parentElement?.parentElement) {
+        el.parentElement.parentElement.style.left = "8px";
+      }
+    });
+    const fixMobileBits = () => {
+      root.querySelectorAll('a[aria-label="الدعم الفني على تيليجرام"] span:last-child').forEach((el) => {
+        el.classList.add("support-label");
+      });
+      root.querySelectorAll("div").forEach((el) => {
+        if ((el.textContent || "").trim() === "+8000" && el.parentElement?.parentElement) {
+          el.parentElement.parentElement.style.left = "16px";
+        }
+      });
+    };
     const ensureChrome = () => {
       root.querySelectorAll("a").forEach((link) => {
         const label = (link.textContent || "").replace(/\s+/g, " ").trim();
@@ -92,6 +114,7 @@ export default function HandoffLanding({ ctaTo = "/activate" }) {
 
     let cancelled = false;
     let goldPlan = null;
+    let seatsLeft = undefined;
     const refreshCopy = () => applyPlanCopy(root, goldPlan);
     client
       .get("/subscription/plans/")
@@ -105,9 +128,13 @@ export default function HandoffLanding({ ctaTo = "/activate" }) {
       .get("/public/landing-stats/")
       .then((res) => {
         if (cancelled) return;
-        applySeats(root, res.data?.seats_left);
+        seatsLeft = res.data?.seats_left;
+        applySeats(root, seatsLeft);
       })
-      .catch(() => {});
+      .catch(() => {
+        seatsLeft = null;
+        if (!cancelled) applySeats(root, null);
+      });
 
     function onClick(e) {
       const a = e.target.closest("a");
@@ -143,6 +170,8 @@ export default function HandoffLanding({ ctaTo = "/activate" }) {
     const observer = new MutationObserver(() => {
       ensureChrome();
       refreshCopy();
+      fixMobileBits();
+      if (seatsLeft !== undefined) applySeats(root, seatsLeft);
     });
     observer.observe(root, { childList: true, subtree: true });
 

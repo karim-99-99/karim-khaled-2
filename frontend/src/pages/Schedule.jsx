@@ -13,6 +13,15 @@ import {
 
 const DAY_NAMES = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
 
+function teacherJoinSoon(startTime) {
+  if (!startTime) return false;
+  const start = new Date(startTime).getTime();
+  if (Number.isNaN(start)) return false;
+  const now = Date.now();
+  const sameDay = riyadhKey(startTime) === riyadhKey(new Date());
+  return sameDay && now >= start - 30 * 60 * 1000 && now <= start + 3 * 60 * 60 * 1000;
+}
+
 function riyadhKey(value) {
   const date = value instanceof Date ? value : new Date(value);
   return new Intl.DateTimeFormat("en-CA", {
@@ -232,11 +241,11 @@ export default function Schedule() {
                       <div style={{ marginTop: 8 }}>
                         <span className="badge badge-present">المدرس داخل الحصة ✓</span>
                       </div>
-                    ) : (
+                    ) : teacherJoinSoon(s.start_time) ? (
                       <div style={{ marginTop: 8 }}>
                         <span className="badge" style={{ opacity: 0.75 }}>المدرس لم يدخل الحصة بعد</span>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                   {hasLive && joinUi.canJoin ? (
                     <button

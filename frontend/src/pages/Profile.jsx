@@ -19,7 +19,11 @@ export default function Profile() {
     full_name: "",
     phone: "",
     guardian_phone: "",
-    gender: "male",
+    gender: "",
+    region: "",
+    city: "",
+    school_name: "",
+    school_type: "",
   });
   const [profileMsg, setProfileMsg] = useState("");
   const [profileErr, setProfileErr] = useState("");
@@ -43,7 +47,11 @@ export default function Profile() {
       full_name: user.full_name || "",
       phone: user.phone || "",
       guardian_phone: user.guardian_phone || "",
-      gender: user.gender || "male",
+      gender: user.gender || "",
+      region: user.region || "",
+      city: user.city || "",
+      school_name: user.school_name || "",
+      school_type: user.school_type || "",
     });
   }, [user]);
 
@@ -75,6 +83,10 @@ export default function Profile() {
         phone: form.phone.trim(),
         guardian_phone: form.guardian_phone.trim(),
         gender: form.gender,
+        region: form.region,
+        city: form.city.trim(),
+        school_name: form.school_name.trim(),
+        school_type: form.school_type,
       });
       await refreshUser();
       setProfileMsg("تم حفظ بيانات الملف الشخصي");
@@ -139,7 +151,10 @@ export default function Profile() {
         >
           <Info label="الاسم" value={user.full_name} />
           <Info label="البريد" value={user.email} />
-          <Info label="التليفون" value={user.phone || "—"} />
+          <Info label="رقم الجوال" value={user.phone || "—"} />
+          {user.role === "student" ? <Info label="المنطقة" value={user.region || "—"} /> : null}
+          {user.role === "student" ? <Info label="المدينة" value={user.city || "—"} /> : null}
+          {user.role === "student" ? <Info label="المدرسة" value={user.school_name || "—"} /> : null}
           <Info label="الجنس" value={GENDER_LABEL[user.gender] || "—"} />
           <Info label="الدور" value={ROLE_LABEL[user.role] || user.role} />
           {user.role === "teacher" && (
@@ -234,24 +249,58 @@ export default function Profile() {
           />
         </div>
         <div className="form-group">
-          <label>رقم التليفون</label>
-          <input
-            className="form-control"
-            value={form.phone}
-            onChange={(e) => setField("phone", e.target.value)}
-            placeholder="01xxxxxxxxx"
-          />
-        </div>
-        {user?.role === "student" ? (
-          <div className="form-group">
-            <label>جوال ولي الأمر</label>
+          <label htmlFor="profile-phone">رقم الجوال</label>
+          <div className="phone-row">
+            <span className="phone-cc" dir="ltr">+966</span>
             <input
+              id="profile-phone"
               className="form-control"
-              value={form.guardian_phone}
-              onChange={(e) => setField("guardian_phone", e.target.value)}
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              value={form.phone}
+              onChange={(e) => setField("phone", e.target.value)}
+              placeholder="5X XXX XXXX"
               dir="ltr"
             />
           </div>
+        </div>
+        {user?.role === "student" ? (
+          <>
+            <div className="form-group">
+              <label htmlFor="profile-guardian">جوال ولي الأمر</label>
+              <input
+                id="profile-guardian"
+                className="form-control"
+                type="tel"
+                inputMode="numeric"
+                value={form.guardian_phone}
+                onChange={(e) => setField("guardian_phone", e.target.value)}
+                placeholder="5X XXX XXXX"
+                dir="ltr"
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="profile-region">المنطقة</label>
+              <input id="profile-region" className="form-control" value={form.region} onChange={(e) => setField("region", e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="profile-city">المدينة</label>
+              <input id="profile-city" className="form-control" value={form.city} onChange={(e) => setField("city", e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="profile-school">المدرسة</label>
+              <input id="profile-school" className="form-control" value={form.school_name} onChange={(e) => setField("school_name", e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="profile-school-type">نوع المدرسة</label>
+              <select id="profile-school-type" className="form-control" value={form.school_type} onChange={(e) => setField("school_type", e.target.value)}>
+                <option value="">اختر</option>
+                <option value="government">حكومية</option>
+                <option value="private">أهلية</option>
+              </select>
+            </div>
+          </>
         ) : null}
         <div className="form-group">
           <label>الجنس</label>

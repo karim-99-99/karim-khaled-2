@@ -1,5 +1,8 @@
 .simulator-exact{--y:#3fa3e0;--yd:#156eb0;--navy:#0d467d;--blue:#156eb0;--line:#edf0f6;--mu:#6b7280}
-.simulator-exact{max-width:1180px;margin:24px auto 60px;padding:0 20px}
+.simulator-exact{max-width:1180px;margin:24px auto 60px;padding:0 20px;min-width:0;width:100%;box-sizing:border-box}
+.simulator-exact .layout > *{min-width:0;width:100%}
+.simulator-exact .opt{flex-wrap:wrap}
+.simulator-exact .stepper{flex:none;max-width:100%}
 .simulator-exact .back{font-size:14px;color:var(--blue);font-weight:600}
 .simulator-exact .title{display:flex;align-items:center;gap:16px;margin:16px 0 22px}
 .simulator-exact .t-ic{width:58px;height:58px;border-radius:16px;background:linear-gradient(135deg,var(--navy),#3fa3e0);display:grid;place-items:center;box-shadow:0 8px 18px rgba(10,58,153,.25)}
@@ -136,7 +139,7 @@
 .simulator-exact .sum .start{background:#fff!important;color:#0d467d!important}
 
 @media (max-width:980px){
-  .simulator-exact .grid, .simulator-exact .cards, .simulator-exact .subs, .simulator-exact .egrid, .simulator-exact .layout, .simulator-exact .split, .simulator-exact .feats{grid-template-columns:1fr 1fr !important}
+  .simulator-exact .grid, .simulator-exact .cards, .simulator-exact .subs, .simulator-exact .egrid, .simulator-exact .layout, .simulator-exact .split, .simulator-exact .feats{grid-template-columns:minmax(0,1fr) !important}
   .simulator-exact .layout{display:flex !important;flex-direction:column !important}
   .simulator-exact .side, .simulator-exact .sum, .simulator-exact aside, .simulator-exact .sticky-summary{position:static !important;width:100% !important}
 }

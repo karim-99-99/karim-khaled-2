@@ -2,6 +2,42 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { noscriptHtml, renderBootScript, renderStaticHead, robotsTxt, sitemapXml } from "./src/seo/site.js";
 
+const APP_PREFIXES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/complete-profile",
+  "/activate",
+  "/profile",
+  "/auth/",
+  "/about",
+  "/pricing",
+  "/terms",
+  "/privacy",
+  "/refund-policy",
+  "/contact",
+  "/courses",
+  "/lessons/",
+  "/sections/",
+  "/tests",
+  "/exam/",
+  "/results",
+  "/schedule",
+  "/subscription",
+  "/daily-tasks",
+  "/smart-plan",
+  "/teacher",
+  "/admin",
+];
+
+function knownAppPath(url) {
+  if (url === "/" || url === "/index.html") return true;
+  if (url.includes(".")) return true;
+  if (url.startsWith("/api") || url.startsWith("/src") || url.startsWith("/@") || url.startsWith("/node_modules")) return true;
+  return APP_PREFIXES.some((prefix) => url === prefix || url.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) || url === prefix.replace(/\/$/, ""));
+}
+
 function seoPlugin() {
   return {
     name: "maram-seo",
@@ -22,6 +58,12 @@ function seoPlugin() {
         if (url === "/sitemap.xml") {
           res.setHeader("Content-Type", "application/xml; charset=utf-8");
           res.end(sitemapXml());
+          return;
+        }
+        if (url && !knownAppPath(url) && (req.headers.accept || "").includes("text/html")) {
+          res.statusCode = 404;
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.end("<!doctype html><html lang=\"ar\" dir=\"rtl\"><meta charset=\"utf-8\"><title>الصفحة غير موجودة</title><body><h1>الصفحة غير موجودة</h1><p>الرابط غير صحيح، أو الصفحة نُقلت.</p><p><a href=\"/\">العودة للرئيسية</a></p></body></html>");
           return;
         }
         next();

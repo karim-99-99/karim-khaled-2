@@ -178,6 +178,28 @@ export function BillingFollowTab() {
         <button type="button" className="btn btn-secondary" onClick={diamond}>
           إرسال الخطة للطالب
         </button>{" "}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={async () => {
+            setMsg("");
+            try {
+              const { data } = await client.post(`/admin/users/${studentId}/billing/record-payment/`, {
+                plan: "diamond",
+                pay_kind: "installment",
+                method: "transfer",
+                reference,
+                confirmed: true,
+              });
+              setMsg(data.access_message || "تم تسجيل دفعة الماسية");
+              load();
+            } catch (e) {
+              setMsg(e.response?.data?.detail || "تعذّر تسجيل دفعة الماسية");
+            }
+          }}
+        >
+          تسجيل دفعة الماسية
+        </button>{" "}
         <button type="button" className="btn btn-secondary" onClick={postpone}>
           تأجيل القسط الثاني أسبوعين
         </button>

@@ -116,7 +116,7 @@ export default function Courses() {
       </div>
 
       <div className="final">
-        <img src="/maram-real.png?v=4" alt="" />
+        <img src="/maram-real.webp" alt="" />
         <div className="txt">
           <h2>دورة المراجعة النهائية</h2>
           <p>مراجعة شاملة لكل المواد قبل اختبار التحصيلي</p>

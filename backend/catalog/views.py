@@ -92,12 +92,17 @@ class LessonViewSet(viewsets.ModelViewSet):
             sections = []
             for s in data.get("sections") or []:
                 sections.append({**s, "bunny_video_id": "", "pdf_url": ""})
+            from core.access import student_subject_allowed
+
+            detail = "هذا الدرس يتطلب تفعيل الحساب من الإدارة أو الاشتراك."
+            if not student_subject_allowed(request.user, lesson.subject):
+                detail = "غير مشمولة في خطتك"
             data = {
                 **data,
                 "bunny_video_id": "",
                 "pdf_url": "",
                 "sections": sections,
-                "detail": "هذا الدرس يتطلب تفعيل الحساب من الإدارة أو الاشتراك.",
+                "detail": detail,
             }
         return Response(data)
 

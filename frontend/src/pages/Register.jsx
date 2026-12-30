@@ -34,8 +34,8 @@ export default function Register() {
     region: "",
     city: "",
     school_name: "",
-    school_type: "government",
-    gender: "male",
+    school_type: "",
+    gender: "",
     email: "",
     password: "",
   });
@@ -65,6 +65,20 @@ export default function Register() {
     }
     if (!form.school_name.trim()) {
       setErrors({ school_name: "اسم المدرسة مطلوب" });
+      return;
+    }
+    if (!form.school_type) {
+      setErrors({ school_type: "اختر نوع المدرسة" });
+      return;
+    }
+    if (!form.gender) {
+      setErrors({ gender: "اختر الجنس" });
+      return;
+    }
+    const phoneDigits = form.phone.replace(/\D/g, "");
+    const localPhone = phoneDigits.startsWith("966") ? phoneDigits.slice(3) : phoneDigits.replace(/^0/, "");
+    if (!/^5\d{8}$/.test(localPhone)) {
+      setErrors({ phone: "رقم الجوال لازم يكون 9 أرقام ويبدأ بـ 5" });
       return;
     }
     setBusy(true);
@@ -187,13 +201,17 @@ export default function Register() {
           </div>
 
           <div className="form-group">
-            <label>رقم الجوال *</label>
+            <label htmlFor="reg-phone">رقم الجوال *</label>
             <div className="phone-row">
               <span className="phone-cc" dir="ltr">
                 +966
               </span>
               <input
+                id="reg-phone"
                 className="form-control"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
                 value={form.phone}
                 onChange={(e) => set("phone", e.target.value)}
                 placeholder="5X XXX XXXX"
@@ -290,6 +308,7 @@ export default function Register() {
             {errors.school_type && (
               <div className="error-text">{errors.school_type}</div>
             )}
+            {errors.gender && <div className="error-text">{errors.gender}</div>}
           </div>
 
           <div className="form-group">

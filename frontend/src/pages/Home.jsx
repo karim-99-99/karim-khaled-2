@@ -248,7 +248,8 @@ export default function Home() {
       (t) =>
         !(t.solved || t.my_score != null || t.status === "solved") &&
         !(t.is_upcoming || t.status === "upcoming") &&
-        t.status !== "closed",
+        t.status !== "closed" &&
+        !(t.closes_at && new Date(t.closes_at).getTime() < Date.now()),
     );
     if (open.length) return open.slice(0, 1);
     // Required #5: show nearest upcoming when nothing is open yet.
@@ -545,7 +546,7 @@ export default function Home() {
             ))}
           </section>
           <div className="final">
-            <img src="/maram-real.png?v=4" alt="" />
+            <img src="/maram-real.webp" alt="" />
             <div className="txt">
               <h2>دورة المراجعة النهائية</h2>
               <p>مراجعة شاملة لكل المواد قبل اختبار التحصيلي</p>

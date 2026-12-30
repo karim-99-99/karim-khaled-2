@@ -1,5 +1,9 @@
 /* Task 20 — student daily tasks (Page 12) */
 .dailyt {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   --brand: #1565c0;
   --brand-dark: #0d3b70;
   --mut: #6b7a90;
@@ -398,7 +402,7 @@
     grid-template-columns: 1fr;
   }
   .dailyt .week {
-    grid-template-columns: repeat(7, 110px);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     overflow-x: auto;
   }
   .dailyt .cols {
@@ -429,7 +433,7 @@
     padding: 14px 12px 40px;
   }
   .dailyt .week {
-    grid-template-columns: repeat(7, minmax(64px, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
