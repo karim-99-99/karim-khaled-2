@@ -253,3 +253,37 @@ class StripeInvoicePricingTests(TestCase):
             _FakeStripe.InvoiceItem.calls[0]["pricing"],
             {"price": "price_gold_installment"},
         )
+
+    def test_paid_access_label_follows_next_installment(self):
+        from billing.trial import billing_payload
+
+        profile, _ = activate_free_trial(
+            student=self.student,
+            actor=self.admin,
+            days=7,
+            has_admin_notes=False,
+        )
+        before = billing_payload(self.student)
+        self.assertEqual(before["access_until_label"], "")
+        self.assertFalse(before["show_installment_countdown"])
+
+        mark_installment_paid(profile.installments.get(number=1), reference="TEST-INV-1")
+        self.student.refresh_from_db()
+        after_first = billing_payload(self.student)
+        self.assertEqual(after_first["access_until"], "2027-03-01")
+        self.assertEqual(after_first["access_until_label"], "1/3")
+        self.assertFalse(after_first["show_installment_countdown"])
+
+        row2 = profile.installments.get(number=2)
+        row2.due_date = timezone.localdate() + timedelta(days=5)
+        row2.save(update_fields=["due_date"])
+        soon = billing_payload(self.student)
+        self.assertTrue(soon["show_installment_countdown"])
+        self.assertEqual(soon["days_until_next_installment"], 5)
+        self.assertEqual(soon["access_until_label"], f"{row2.due_date.day}/{row2.due_date.month}")
+
+        mark_installment_paid(row2, reference="TEST-INV-2")
+        self.student.refresh_from_db()
+        after_second = billing_payload(self.student)
+        self.assertEqual(after_second["access_until"], "2027-04-01")
+        self.assertEqual(after_second["access_until_label"], "1/4")

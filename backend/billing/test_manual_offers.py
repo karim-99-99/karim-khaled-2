@@ -86,6 +86,21 @@ class ManualBillingPathsTests(TestCase):
         self.assertEqual(rows[2].amount, Decimal("360.00"))
         self.assertEqual(len(res.data["billing"]["installments"]), 3)
 
+    def test_student_cannot_change_installment_dates(self):
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post(
+            f"/api/admin/users/{self.student.id}/billing/custom-installments/",
+            {"due1": "2027-02-10", "due2": "2027-03-15", "due3": "2027-04-20"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(
+            StudentBillingProfile.objects.filter(
+                student=self.student,
+                installment_2_due="2027-03-15",
+            ).exists()
+        )
+
     def test_paths_d_g_admin_offer_and_student_open(self):
         self.client.force_authenticate(user=self.admin)
         res = self.client.post(

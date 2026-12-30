@@ -18,6 +18,14 @@ import {
 
 const SUBJECTS_CACHE_KEY = "zad_subjects_cache_v1";
 
+function countdownLabel(days) {
+  const n = Number(days);
+  if (n === 0) return "موعد دفع القسط اليوم";
+  if (n === 1) return "باقي على الاشتراك يوم واحد";
+  if (n === 2) return "باقي على الاشتراك يومان";
+  return `باقي على الاشتراك ${n} أيام`;
+}
+
 function readCachedSubjects() {
   try {
     const raw = sessionStorage.getItem(SUBJECTS_CACHE_KEY);
@@ -359,6 +367,12 @@ export default function Layout() {
           )}
         </div>
       </header>
+      {user?.role === "student" && user?.billing?.show_installment_countdown ? (
+        <div className="installment-countdown" role="status">
+          {countdownLabel(user.billing.days_until_next_installment)}
+          <Link to="/subscription">ادفع القسط ←</Link>
+        </div>
+      ) : null}
       {menuOpen && (
         <button
           type="button"

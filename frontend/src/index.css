@@ -1043,6 +1043,17 @@ a.card:hover,
 .answer-option.selected {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
 }
+.installment-countdown {
+  background: #fff6dc;
+  border-bottom: 1px solid #e2c56a;
+  color: #7a5c00;
+  padding: 10px 18px;
+  text-align: center;
+  font-weight: 700;
+}
+.installment-countdown a {
+  margin-inline-start: 8px;
+}
 .banner {
   background: var(--accent-soft);
   border: 1px solid var(--accent);
