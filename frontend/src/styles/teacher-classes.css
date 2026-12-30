@@ -197,6 +197,21 @@
   color: var(--brand, #1565c0);
 }
 
+.tcls .duration-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -4px 0 14px;
+  padding: 0 8px;
+}
+
+.tcls .duration-pick span {
+  color: var(--mut, #6b7a90);
+  font-weight: 700;
+  font-size: 14px;
+}
+
 .tcls .two {
   display: grid;
   grid-template-columns: 1fr 1fr;

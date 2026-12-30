@@ -14,12 +14,20 @@ function pillClass(tone) {
   return "p-grey";
 }
 
+const DURATION_OPTIONS = [
+  [60, "ساعة"],
+  [90, "ساعة ونصف"],
+  [120, "ساعتان"],
+];
+
 function ClassRow({
   row,
   joiningId,
   endingId,
+  durationBusyId,
   onJoin,
   onEnd,
+  onSetDuration,
   detailsId,
   onToggleDetails,
   attendance,
@@ -28,6 +36,7 @@ function ClassRow({
   onSaveAttendance,
 }) {
   const open = detailsId === row.id;
+  const canSetDuration = row.state !== "ended";
 
   function actions() {
     if (row.action === "rate") {
@@ -103,6 +112,22 @@ function ClassRow({
         </div>
         {actions()}
       </div>
+      {canSetDuration && (
+        <div className="duration-pick" role="group" aria-label="مدة الحصة">
+          <span>مدة الحصة</span>
+          {DURATION_OPTIONS.map(([mins, label]) => (
+            <button
+              key={mins}
+              type="button"
+              className={`chip${Number(row.duration_minutes) === mins ? " on" : ""}`}
+              disabled={durationBusyId === row.id}
+              onClick={() => onSetDuration(row.id, mins, row.duration_minutes)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {open && (
         <div className="details">
           {attendanceBusy && !attendance ? (
@@ -174,6 +199,7 @@ export default function TeacherSchedule() {
   const [error, setError] = useState("");
   const [joiningId, setJoiningId] = useState(null);
   const [endingId, setEndingId] = useState(null);
+  const [durationBusyId, setDurationBusyId] = useState(null);
   const [detailsId, setDetailsId] = useState(null);
   const [attendance, setAttendance] = useState(null);
   const [attendanceBusy, setAttendanceBusy] = useState(false);
@@ -233,6 +259,26 @@ export default function TeacherSchedule() {
       setError(e.response?.data?.detail || "تعذّر إنهاء الحصة");
     } finally {
       setEndingId(null);
+    }
+  }
+
+  async function handleSetDuration(sessionId, minutes, current) {
+    if (Number(current) === Number(minutes)) return;
+    setDurationBusyId(sessionId);
+    setError("");
+    try {
+      await client.patch(`/sessions/${sessionId}/`, { duration_minutes: minutes });
+      load();
+    } catch (e) {
+      const data = e.response?.data || {};
+      setError(
+        data.duration_minutes?.[0] ||
+          data.start_time?.[0] ||
+          data.detail ||
+          "تعذّر تعديل مدة الحصة",
+      );
+    } finally {
+      setDurationBusyId(null);
     }
   }
 
@@ -302,8 +348,10 @@ export default function TeacherSchedule() {
     () => ({
       joiningId,
       endingId,
+      durationBusyId,
       onJoin: handleJoin,
       onEnd: handleEnd,
+      onSetDuration: handleSetDuration,
       detailsId,
       onToggleDetails: toggleDetails,
       attendance: detailsId ? attendance : null,
@@ -312,7 +360,7 @@ export default function TeacherSchedule() {
       onSaveAttendance: saveAttendance,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [joiningId, endingId, detailsId, attendance, attendanceBusy],
+    [joiningId, endingId, durationBusyId, detailsId, attendance, attendanceBusy],
   );
 
   if (loading && !data) {
