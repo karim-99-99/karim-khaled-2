@@ -48,6 +48,7 @@ export default function AdminPayments() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     client.get("/admin/payments/").then((res) => {
@@ -125,7 +126,7 @@ export default function AdminPayments() {
           {tab === "log" ? (
             <div>
               <div className="ad-find">
-                <input type="search" aria-label="بحث" placeholder="ابحث باسم الطالب أو رقم العملية" value={q} onChange={(e) => setQ(e.target.value)} />
+                <input type="search" aria-label="بحث" placeholder="ابحث باسم الطالب أو رقم العملية" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
                 <button type="button" className="btn sec" onClick={download}>تنزيل Excel</button>
               </div>
               <div className="ad-filters">
@@ -144,7 +145,7 @@ export default function AdminPayments() {
                   {!due.some((row) => row.overdue) ? <p>لا يوجد قسط متأخر.</p> : null}
                 </div>
               ) : null}
-              {filter === "late" ? null : visible.map((row) => (
+              {filter === "late" ? null : visible.slice((page - 1) * 20, page * 20).map((row) => (
                 <div className="lesson-row" key={row.id}>
                   <div>
                     <b>{row.student_name}</b>
@@ -156,6 +157,13 @@ export default function AdminPayments() {
                 </div>
               ))}
               <p className="note">دفعات التجربة والتي لم تكتمل لا تدخل في المجموع.</p>
+              {filter === "late" ? null : (
+                <div className="ad-find">
+                  <button type="button" className="btn sec" disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
+                  <span>صفحة {page} · المعروض {Math.min(visible.length, page * 20)} من {visible.length}</span>
+                  <button type="button" className="btn sec" disabled={page * 20 >= visible.length} onClick={() => setPage(page + 1)}>التالي</button>
+                </div>
+              )}
             </div>
           ) : (
             <div>

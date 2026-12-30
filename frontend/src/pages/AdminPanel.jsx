@@ -2496,6 +2496,8 @@ function ScheduleTab() {
 function SubsTab() {
   const [subs, setSubs] = useState([]);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState("");
   useEffect(() => {
     client.get("/admin/billing/students/").then((res) => {
       setSubs(res.data.students || []);
@@ -2506,10 +2508,11 @@ function SubsTab() {
     <div>
       {error ? <p className="error-text">{error}</p> : null}
       <p>عدد الاشتراكات {subs.length}</p>
+      <input aria-label="بحث الاشتراكات" placeholder="ابحث باسم الطالب" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
       <table className="table">
         <thead><tr><th>الطالب</th><th>الاشتراك</th><th>الحالة</th></tr></thead>
         <tbody>
-          {subs.map((s) => (
+          {subs.filter((s) => !q || String(s.full_name || "").includes(q)).slice((page - 1) * 20, page * 20).map((s) => (
             <tr key={s.id}>
               <td>{s.full_name}</td>
               <td>{s.subscription_line || "—"}</td>
@@ -2518,6 +2521,9 @@ function SubsTab() {
           ))}
         </tbody>
       </table>
+      <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
+      <span> صفحة {page} </span>
+      <button type="button" disabled={page * 20 >= subs.filter((s) => !q || String(s.full_name || "").includes(q)).length} onClick={() => setPage(page + 1)}>التالي</button>
     </div>
   );
 }
