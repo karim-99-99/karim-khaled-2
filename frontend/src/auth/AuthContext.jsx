@@ -47,6 +47,13 @@ export function AuthProvider({ children }) {
           localStorage.removeItem("access");
           localStorage.removeItem("user");
           setUser(null);
+        } else if (status === 401 || status === 403) {
+          // Refresh left a session the API still rejects. Drop the cached
+          // account so the login page can open instead of bouncing home.
+          localStorage.removeItem("access");
+          localStorage.removeItem("refresh");
+          localStorage.removeItem("user");
+          setUser(null);
         }
       } finally {
         if (!cancelled) setLoading(false);
