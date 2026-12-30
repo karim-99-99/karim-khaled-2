@@ -119,7 +119,7 @@ function StudentList() {
           </div>
           <div className="hide-sm">{row.school_name || "—"}<small>{row.city}</small></div>
           <div className="hide-sm">{row.group_name || "بدون مجموعة"}</div>
-          <div>{row.status_label}</div>
+          <div>{row.status_label}{row.subscription_line ? <small>{row.subscription_line}</small> : null}</div>
           <Link className="btn sec" to={`/admin/students/${row.id}`}>الملف</Link>
         </div>
       ))}

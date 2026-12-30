@@ -241,10 +241,14 @@ def admin_billing_students(request):
         lock = active_lock(student)
         paid = money(0)
         unpaid = []
+        paid_count = 0
+        total_count = 0
         if profile:
             for row in profile.installments.exclude(status=InstallmentInvoice.Status.VOID):
+                total_count += 1
                 if row.status == InstallmentInvoice.Status.PAID:
                     paid += money(row.amount)
+                    paid_count += 1
                 else:
                     unpaid.append(row)
         overdue = any(row.due_date < billing_today() for row in unpaid)
@@ -259,6 +263,13 @@ def admin_billing_students(request):
         rows.append(
             {
                 "id": student.id,
+                "full_name": student.full_name,
+                "paid_count": paid_count,
+                "total_count": total_count or 3,
+                "subscription_line": (
+                    f"دافع {paid_count} من {total_count or 3}"
+                    + (f" · حتى {nxt.due_date.isoformat()}" if nxt else "")
+                ),
                 "plan": kind,
                 "subjects": list(lock.subjects) if lock else list(ALL_SUBJECTS),
                 "paid": str(paid),

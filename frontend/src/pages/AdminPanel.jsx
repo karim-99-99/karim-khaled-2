@@ -2495,27 +2495,30 @@ function ScheduleTab() {
 
 function SubsTab() {
   const [subs, setSubs] = useState([]);
+  const [error, setError] = useState("");
   useEffect(() => {
-    client.get("/admin/subscriptions/").then((res) => setSubs(res.data.results || res.data));
+    client.get("/admin/billing/students/").then((res) => {
+      setSubs(res.data.students || []);
+      setError("");
+    }).catch(() => setError("تعذر تحميل الاشتراكات"));
   }, []);
   return (
-    <table className="table">
-      <thead><tr><th>الطالب</th><th>الباقة</th><th>ينتهي</th><th>الحالة</th></tr></thead>
-      <tbody>
-        {subs.map((s) => (
-          <tr key={s.id}>
-            <td>{s.student_name}</td>
-            <td>{s.plan}</td>
-            <td>{s.end_date}</td>
-            <td>
-              <span className={`badge ${s.is_active ? "badge-active" : "badge-expired"}`}>
-                {s.is_active ? "نشط" : "منتهي"}
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div>
+      {error ? <p className="error-text">{error}</p> : null}
+      <p>عدد الاشتراكات {subs.length}</p>
+      <table className="table">
+        <thead><tr><th>الطالب</th><th>الاشتراك</th><th>الحالة</th></tr></thead>
+        <tbody>
+          {subs.map((s) => (
+            <tr key={s.id}>
+              <td>{s.full_name}</td>
+              <td>{s.subscription_line || "—"}</td>
+              <td>{s.overdue ? "عليه قسط متأخر" : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

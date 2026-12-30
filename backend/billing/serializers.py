@@ -27,6 +27,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
 class PaymentSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source="student.full_name", read_only=True)
     livemode = serializers.SerializerMethodField()
+    installment_label = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -44,6 +45,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "paid_at",
             "is_test",
             "livemode",
+            "installment_label",
             "pay_kind",
             "note",
         ]
@@ -53,3 +55,11 @@ class PaymentSerializer(serializers.ModelSerializer):
         if obj.method != Payment.Method.STRIPE:
             return None
         return not obj.is_test
+
+    def get_installment_label(self, obj):
+        rows = list(obj.installment_invoices.order_by("number"))
+        if not rows:
+            return ""
+        total = rows[0].profile.installments.exclude(status="void").count() or 3
+        numbers = " و ".join(str(row.number) for row in rows)
+        return f"{numbers} من {total}"

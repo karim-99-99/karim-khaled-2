@@ -26,6 +26,18 @@ def _words(name):
     return [part for part in str(name or "").split() if part]
 
 
+def _subscription_line(user, billing):
+    rows = [row for row in ((billing or {}).get("installments") or []) if row.get("status") != "void"]
+    if not rows:
+        return ""
+    paid = sum(1 for row in rows if row.get("status") == "paid")
+    nxt = next((row for row in rows if row.get("status") != "paid"), None)
+    line = f"دافع {paid} من {len(rows)}"
+    if nxt and nxt.get("due_date"):
+        line += f" · حتى {nxt['due_date']}"
+    return line
+
+
 def _status(user, billing):
     if not user.is_active:
         return "off", "موقوف"
@@ -56,6 +68,7 @@ def _row(user):
         "group_name": membership.group.name if membership else "",
         "status": key,
         "status_label": label,
+        "subscription_line": _subscription_line(user, billing),
         "name_incomplete": len(_words(user.full_name)) < 3,
         "is_active": user.is_active,
     }

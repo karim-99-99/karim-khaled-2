@@ -15,8 +15,8 @@ function countsInTotal(row) {
 function statusLabel(row) {
   if (row.is_test || row.livemode === false) return "تجربة";
   if (row.method === "trial" || Number(row.amount) === 0) return "تفعيل";
-  if (row.status === "success") return "وصلت";
-  if (row.status === "failed") return "لم تكتمل";
+  if (row.status === "success") return "مدفوع";
+  if (row.status === "failed") return "فشل";
   return "قيد الانتظار";
 }
 
@@ -129,15 +129,26 @@ export default function AdminPayments() {
                 <button type="button" className="btn sec" onClick={download}>تنزيل Excel</button>
               </div>
               <div className="ad-filters">
-                {[["all", "الكل"], ["ok", "وصلت"], ["no", "لم تكتمل"], ["test", "تجربة"]].map(([key, label]) => (
+                {[["all", "الكل"], ["ok", "مدفوع"], ["no", "فشل"], ["test", "تجربة"], ["late", "عليه قسط متأخر"]].map(([key, label]) => (
                   <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>
                 ))}
               </div>
-              {visible.map((row) => (
+              {filter === "late" ? (
+                <div>
+                  {due.filter((row) => row.overdue).map((row) => (
+                    <div className="lesson-row" key={`late-${row.id}`}>
+                      <b>{row.student?.full_name || row.full_name || row.id}</b>
+                      <small>متأخر · {row.next_due}</small>
+                    </div>
+                  ))}
+                  {!due.some((row) => row.overdue) ? <p>لا يوجد قسط متأخر.</p> : null}
+                </div>
+              ) : null}
+              {filter === "late" ? null : visible.map((row) => (
                 <div className="lesson-row" key={row.id}>
                   <div>
                     <b>{row.student_name}</b>
-                    <small>{when(row.paid_at || row.created_at)} · {kindLabel(row)} · {row.amount}</small>
+                    <small>{when(row.paid_at || row.created_at)} · {row.installment_label || kindLabel(row)} · {row.amount}</small>
                     <small>{methodLabel(row)} · {row.gateway_reference || "—"}</small>
                     {duplicate(row) ? <small>قد تكون مكررة</small> : null}
                   </div>
