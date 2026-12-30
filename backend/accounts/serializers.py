@@ -272,8 +272,13 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
 
     def validate(self, attrs):
+        email = (attrs.get(self.username_field) or attrs.get("email") or "").strip()
+        if email:
+            email = email.lower()
+            attrs[self.username_field] = email
+            attrs["email"] = email
         banned = User.objects.filter(
-            email__iexact=attrs.get("email", ""), is_active=False
+            email__iexact=email, is_active=False
         ).first()
         if banned:
             raise serializers.ValidationError(

@@ -1,34 +1,32 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { telegramCompleteBody } from "../auth/telegramCallback";
 
 const openerInflight = new Map();
 
-function prefersFullPageOAuth() {
-  if (typeof window === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  const mobileUA =
-    /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-  const coarse = window.matchMedia?.("(pointer: coarse)")?.matches;
-  const narrow = window.matchMedia?.("(max-width: 900px)")?.matches;
-  return mobileUA || Boolean(coarse && narrow);
-}
-
 function payloadKey(payload) {
   return payload?.state || payload?.tg_auth_result || "widget";
 }
 
+function telegramBeginUrl(redirectUri) {
+  const base = String(client.defaults.baseURL || "").replace(/\/$/, "");
+  return `${base}/auth/telegram/begin/?redirect_uri=${encodeURIComponent(redirectUri)}`;
+}
+
 /**
- * Desktop: Hadafak-style popup + postMessage.
- * Mobile: full-page redirect (popups are blocked / lose opener).
+ * Same-tab Telegram login. The click navigates immediately to the API, which
+ * redirects to Telegram. Waiting for an API call first lets phones ignore the
+ * later popup / redirect, so the button looks dead.
  */
 export default function TelegramLoginButton({ onSuccess, label = "تسجيل عبر تيليجرام" }) {
   const { acceptTokens } = useAuth();
+  const [searchParams] = useSearchParams();
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const popupRef = useRef(null);
+  const [error, setError] = useState(() => searchParams.get("telegram_error") || "");
+  const [fallbackUrl, setFallbackUrl] = useState("");
   const acceptTokensRef = useRef(acceptTokens);
   const onSuccessRef = useRef(onSuccess);
   acceptTokensRef.current = acceptTokens;
@@ -40,6 +38,11 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
       .then((res) => setEnabled(Boolean(res.data?.enabled)))
       .catch(() => setEnabled(true));
   }, []);
+
+  useEffect(() => {
+    const fromQuery = searchParams.get("telegram_error");
+    if (fromQuery) setError(fromQuery);
+  }, [searchParams]);
 
   useEffect(() => {
     function reply(source, message) {
@@ -112,56 +115,13 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  async function start() {
+  function start() {
     setError("");
     setBusy(true);
-    try {
-      const redirectUri = `${window.location.origin}/auth/telegram/callback`;
-      const { data } = await client.post("/auth/telegram/start/", {
-        redirect_uri: redirectUri,
-      });
-      if (!data?.success || !data?.url) {
-        setError(data?.error || "تعذّر بدء تسجيل تيليجرام");
-        setBusy(false);
-        return;
-      }
-
-      const oauthUrl = String(data.url).replace("&embed=1", "");
-
-      // Mobile / tablet: navigate in the same tab (popup + opener break on phones).
-      if (prefersFullPageOAuth()) {
-        window.location.assign(oauthUrl);
-        return;
-      }
-
-      const w = 600;
-      const h = 700;
-      const left = window.screen.width / 2 - w / 2;
-      const top = window.screen.height / 2 - h / 2;
-      const popup = window.open(
-        oauthUrl,
-        "TelegramOAuth",
-        `width=${w},height=${h},top=${top},left=${left},toolbar=no,menubar=no,scrollbars=yes,resizable=yes`,
-      );
-      popupRef.current = popup;
-
-      // Popup blocked → same-tab fallback (also common on some desktop browsers).
-      if (!popup || popup.closed) {
-        window.location.assign(oauthUrl);
-        return;
-      }
-
-      const timer = setInterval(() => {
-        const p = popupRef.current;
-        if (!p || p.closed) {
-          clearInterval(timer);
-          setBusy(false);
-        }
-      }, 500);
-    } catch (err) {
-      setError(err.response?.data?.error || err.response?.data?.detail || "تعذّر فتح تيليجرام");
-      setBusy(false);
-    }
+    const redirectUri = `${window.location.origin}/auth/telegram/callback`;
+    const beginUrl = telegramBeginUrl(redirectUri);
+    setFallbackUrl(beginUrl);
+    window.location.assign(beginUrl);
   }
 
   return (
@@ -188,6 +148,11 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
         </svg>
         {busy ? "جاري فتح تيليجرام…" : label}
       </button>
+      {fallbackUrl && busy && (
+        <p style={{ fontSize: 13, textAlign: "center", marginTop: 8 }}>
+          <a href={fallbackUrl}>إذا لم تفتح تيليجرام، اضغط هنا للمتابعة</a>
+        </p>
+      )}
       {!enabled && (
         <p style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center", marginTop: 8 }}>
           أضف مفاتيح تيليجرام في Render (TELEGRAM_BOT_TOKEN / CLIENT_SECRET)

@@ -1,4 +1,7 @@
+from urllib.parse import urlencode
+
 from django.conf import settings
+from django.shortcuts import redirect
 from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -6,6 +9,7 @@ from rest_framework.response import Response
 from .telegram_oidc import (
     complete_telegram_login,
     complete_telegram_widget,
+    frontend_origin_for_redirect,
     start_telegram_oauth,
     telegram_configured,
 )
@@ -71,6 +75,29 @@ def telegram_start(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     return Response(data)
+
+
+def _telegram_error_redirect(redirect_uri: str, message: str):
+    origin = frontend_origin_for_redirect(redirect_uri)
+    query = urlencode({"telegram_error": message})
+    return redirect(f"{origin}/login?{query}")
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def telegram_begin(request):
+    """
+    Same-tab Telegram start. The browser navigates here on click, so phones
+    are not blocked by popup rules that apply after an async API call.
+    """
+    redirect_uri = (request.GET.get("redirect_uri") or "").strip()
+    if not redirect_uri:
+        return _telegram_error_redirect("", "redirect_uri مطلوب")
+    try:
+        data = start_telegram_oauth(redirect_uri)
+    except ValueError as exc:
+        return _telegram_error_redirect(redirect_uri, _error_message(str(exc)))
+    return redirect(data["url"])
 
 
 @api_view(["POST", "GET"])

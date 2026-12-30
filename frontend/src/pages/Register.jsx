@@ -79,7 +79,7 @@ export default function Register() {
         school_name: form.school_name.trim(),
         school_type: form.school_type,
         gender: form.gender,
-        email: form.email,
+        email: form.email.trim().toLowerCase(),
         password: form.password,
       };
       const user = await register(payload);
@@ -310,6 +310,9 @@ export default function Register() {
               type="email"
               value={form.email}
               onChange={(e) => set("email", e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
             />
             {errors.email && <div className="error-text">{errors.email}</div>}

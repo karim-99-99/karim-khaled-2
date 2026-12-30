@@ -72,6 +72,23 @@ def _origin_from_redirect(redirect_uri: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def frontend_origin_for_redirect(redirect_uri: str) -> str:
+    """Return a safe site origin for Telegram error redirects."""
+    origin = _origin_from_redirect(redirect_uri).rstrip("/")
+    allowed = {
+        u.rstrip("/")
+        for u in (settings.TELEGRAM_ALLOWED_REDIRECT_URIS or [])
+        if u
+    }
+    cors = {o.rstrip("/") for o in settings.CORS_ALLOWED_ORIGINS}
+    if origin and (
+        any(item.startswith(origin + "/") or item == origin for item in allowed)
+        or origin in cors
+    ):
+        return origin
+    return (settings.SITE_URL or "https://maramedu.com").rstrip("/")
+
+
 def _preflight_telegram_auth_url(url: str) -> None:
     """
     Telegram returns plain text "redirect_uri required" when the callback URL
