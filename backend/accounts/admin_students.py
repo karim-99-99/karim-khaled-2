@@ -69,6 +69,7 @@ def _row(user):
         "status": key,
         "status_label": label,
         "subscription_line": _subscription_line(user, billing),
+        "guardian_missing": not bool((user.guardian_phone or "").strip()),
         "name_incomplete": len(_words(user.full_name)) < 3,
         "is_active": user.is_active,
     }

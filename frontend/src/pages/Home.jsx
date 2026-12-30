@@ -276,6 +276,9 @@ export default function Home() {
 
   return (
     <div className={showStudentDash ? "dash-exact" : "home-page home-page--dash"}>
+      {user?.role === "student" && !user?.guardian_phone ? (
+        <div className="banner" style={{ marginBottom: 16 }}>رقم ولي الأمر ناقص. <Link to="/profile">أضفه من حسابي</Link></div>
+      ) : null}
       {onFreeWeek ? (
         <div className="trial-home-strip" role="status">
           <div className="trial-home-strip__badge">الاشتراك المجاني</div>

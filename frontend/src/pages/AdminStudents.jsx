@@ -115,6 +115,7 @@ function StudentList() {
           <div>
             <Link to={`/admin/students/${row.id}`}>{row.full_name}</Link>
             {row.name_incomplete ? <span> الاسم ناقص</span> : null}
+            {row.guardian_missing ? <span> رقم ولي الأمر ناقص</span> : null}
             <small dir="ltr">{row.phone || "—"}</small>
           </div>
           <div className="hide-sm">{row.school_name || "—"}<small>{row.city}</small></div>
@@ -142,6 +143,7 @@ function StudentFile({ id }) {
   const [msg, setMsg] = useState("");
   const [bad, setBad] = useState("");
   const [phone, setPhone] = useState("");
+  const [guardian, setGuardian] = useState("");
   const [password, setPassword] = useState("");
   const [confirmStop, setConfirmStop] = useState(false);
   const [confirmTrial, setConfirmTrial] = useState(false);
@@ -153,6 +155,7 @@ function StudentFile({ id }) {
     client.get(`/admin/students/${id}/`).then((res) => {
       setStudent(res.data);
       setPhone(res.data.phone || "");
+      setGuardian(res.data.guardian_phone || "");
       setGroupId(res.data.group_id ? String(res.data.group_id) : "");
     });
   }
@@ -232,7 +235,24 @@ function StudentFile({ id }) {
           )) : <p className="note">لا توجد دروس فُتحت قبل موعدها.</p>}
         </div>
       ) : null}
-      {tab === "par" ? <p>جوال ولي الأمر: <bdi dir="ltr">{student.guardian_phone || "غير مسجل"}</bdi></p> : null}
+      {tab === "par" ? (
+        <div>
+          {!student.guardian_phone ? <p className="bad">رقم ولي الأمر ناقص</p> : null}
+          <p>جوال ولي الأمر: <bdi dir="ltr">{student.guardian_phone || "غير مسجل"}</bdi></p>
+          <label>جوال ولي الأمر
+            <input type="text" value={guardian} onChange={(e) => setGuardian(e.target.value)} dir="ltr" />
+          </label>
+          <button type="button" className="btn sec" onClick={async () => {
+            try {
+              await client.patch(`/admin/students/${id}/`, { guardian_phone: guardian });
+              setMsg("تم حفظ جوال ولي الأمر");
+              load();
+            } catch (err) {
+              setBad(err.response?.data?.detail || "تعذّر حفظ جوال ولي الأمر");
+            }
+          }}>حفظ جوال ولي الأمر</button>
+        </div>
+      ) : null}
       {tab === "acc" ? (
         <div>
           <label>كلمة المرور الجديدة

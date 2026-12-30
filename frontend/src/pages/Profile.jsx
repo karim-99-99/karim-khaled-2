@@ -18,6 +18,7 @@ export default function Profile() {
   const [form, setForm] = useState({
     full_name: "",
     phone: "",
+    guardian_phone: "",
     gender: "male",
   });
   const [profileMsg, setProfileMsg] = useState("");
@@ -41,6 +42,7 @@ export default function Profile() {
     setForm({
       full_name: user.full_name || "",
       phone: user.phone || "",
+      guardian_phone: user.guardian_phone || "",
       gender: user.gender || "male",
     });
   }, [user]);
@@ -71,6 +73,7 @@ export default function Profile() {
       await client.patch("/auth/me/", {
         full_name: form.full_name.trim(),
         phone: form.phone.trim(),
+        guardian_phone: form.guardian_phone.trim(),
         gender: form.gender,
       });
       await refreshUser();
@@ -218,6 +221,7 @@ export default function Profile() {
         </div>
       )}
 
+      {user?.role === "student" && !user?.guardian_phone ? <p className="banner">رقم ولي الأمر ناقص</p> : null}
       <form className="card" style={{ padding: 20, marginBottom: 20 }} onSubmit={saveProfile}>
         <h2 style={{ fontSize: 18, marginBottom: 16 }}>تعديل البيانات</h2>
         <div className="form-group">
@@ -238,6 +242,17 @@ export default function Profile() {
             placeholder="01xxxxxxxxx"
           />
         </div>
+        {user?.role === "student" ? (
+          <div className="form-group">
+            <label>جوال ولي الأمر</label>
+            <input
+              className="form-control"
+              value={form.guardian_phone}
+              onChange={(e) => setField("guardian_phone", e.target.value)}
+              dir="ltr"
+            />
+          </div>
+        ) : null}
         <div className="form-group">
           <label>الجنس</label>
           <div style={{ display: "flex", gap: 16 }}>
