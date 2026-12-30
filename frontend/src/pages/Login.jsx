@@ -23,7 +23,7 @@ export default function Login() {
     setError("");
     setBusy(true);
     try {
-      const u = await login(email, password);
+      const u = await login(email.trim().toLowerCase(), password);
       navigate(postAuthPath(u));
     } catch (err) {
       const detail = err?.response?.data?.detail;
@@ -65,6 +65,9 @@ export default function Login() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
             />
           </div>

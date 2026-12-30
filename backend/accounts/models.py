@@ -29,6 +29,10 @@ class UserManager(BaseUserManager):
         extra.setdefault("is_superuser", True)
         return self._create_user(email, password, **extra)
 
+    def get_by_natural_key(self, username):
+        # Login must ignore email case. Phones often capitalize the first letter.
+        return self.get(**{f"{self.model.USERNAME_FIELD}__iexact": username})
+
 
 class User(AbstractUser):
     class Role(models.TextChoices):

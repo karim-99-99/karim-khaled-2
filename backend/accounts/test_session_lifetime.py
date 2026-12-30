@@ -28,6 +28,15 @@ class SessionLifetimeTests(TestCase):
         self.assertGreaterEqual(access, timedelta(minutes=60))
         self.assertTrue(settings.SIMPLE_JWT.get("ROTATE_REFRESH_TOKENS"))
 
+    def test_login_accepts_uppercase_email(self):
+        login = self.client.post(
+            "/api/auth/login/",
+            {"email": "Session-Life@test.local", "password": "Passw0rd!"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200, login.data)
+        self.assertEqual(login.data["user"]["email"], "session-life@test.local")
+
     def test_login_refresh_roundtrip(self):
         login = self.client.post(
             "/api/auth/login/",

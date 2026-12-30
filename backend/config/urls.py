@@ -7,7 +7,12 @@ from accounts.parent_views import (
     student_parent_reports,
     telegram_bot_webhook,
 )
-from accounts.telegram_views import telegram_complete, telegram_start, telegram_status
+from accounts.telegram_views import (
+    telegram_begin,
+    telegram_complete,
+    telegram_start,
+    telegram_status,
+)
 from accounts.views import (
     LoginView,
     MeView,
@@ -126,6 +131,7 @@ api_patterns = [
     path("auth/change-password/", change_password),
     path("auth/telegram/status/", telegram_status),
     path("auth/telegram/start/", telegram_start),
+    path("auth/telegram/begin/", telegram_begin),
     path("auth/telegram/callback/", telegram_complete),
     path("auth/telegram/complete/", telegram_complete),
     path("auth/parent-link/", my_parent_link),

@@ -87,6 +87,25 @@ class TelegramStartTests(TestCase):
         _preflight.assert_called_once()
 
     @patch("accounts.telegram_oidc._preflight_telegram_auth_url")
+    def test_begin_redirects_to_telegram(self, _preflight):
+        res = self.client.get(
+            "/api/auth/telegram/begin/",
+            {"redirect_uri": "https://maramedu.com/auth/telegram/callback"},
+        )
+        self.assertEqual(res.status_code, 302, res.content)
+        self.assertTrue(res["Location"].startswith("https://oauth.telegram.org/auth?"))
+
+    def test_begin_rejects_unknown_redirect_without_open_redirect(self):
+        res = self.client.get(
+            "/api/auth/telegram/begin/",
+            {"redirect_uri": "https://evil.example/auth/telegram/callback"},
+        )
+        self.assertEqual(res.status_code, 302, res.content)
+        self.assertIn("/login?", res["Location"])
+        self.assertIn("telegram_error=", res["Location"])
+        self.assertNotIn("evil.example", res["Location"])
+
+    @patch("accounts.telegram_oidc._preflight_telegram_auth_url")
     def test_start_endpoint_surfaces_unregistered_redirect(self, preflight):
         preflight.side_effect = ValueError("REDIRECT_URI_NOT_REGISTERED")
         res = self.client.post(
