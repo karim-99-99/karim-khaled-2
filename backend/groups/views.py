@@ -33,7 +33,7 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
 
         rows = []
         taken = set(GroupStudent.objects.values_list("student_id", flat=True))
-        for student in User.objects.filter(role=User.Role.STUDENT, is_active=True).exclude(id__in=taken):
+        for student in User.objects.filter(role=User.Role.STUDENT, is_active=True, is_test_student=False).exclude(id__in=taken):
             billing = billing_payload(student) or {}
             if is_gold_student(student) or billing.get("trial_active"):
                 rows.append({"id": student.id, "full_name": student.full_name})
@@ -47,7 +47,7 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
 
         taken = set(GroupStudent.objects.values_list("student_id", flat=True))
         waiting = []
-        for student in User.objects.filter(role=User.Role.STUDENT, is_active=True).exclude(id__in=taken).order_by("id"):
+        for student in User.objects.filter(role=User.Role.STUDENT, is_active=True, is_test_student=False).exclude(id__in=taken).order_by("id"):
             billing = billing_payload(student) or {}
             if is_gold_student(student) or billing.get("trial_active"):
                 waiting.append(student)
@@ -77,7 +77,7 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
         group = self.get_object()
         if request.method == "POST":
             student_id = request.data.get("student_id")
-            student = get_object_or_404(User, id=student_id, role=User.Role.STUDENT)
+            student = get_object_or_404(User, id=student_id, role=User.Role.STUDENT, is_test_student=False)
             from .capacity import capacity_error, group_is_full
 
             already = GroupStudent.objects.filter(group=group, student=student).exists()

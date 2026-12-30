@@ -235,7 +235,7 @@ def admin_undo_payment(request, payment_id):
 def admin_billing_students(request):
     filt = (request.query_params.get("filter") or "").strip()
     rows = []
-    students = User.objects.filter(role=User.Role.STUDENT).order_by("id")
+    students = User.objects.filter(role=User.Role.STUDENT, is_test_student=False).order_by("id")
     for student in students:
         profile = StudentBillingProfile.objects.filter(student=student).first()
         lock = active_lock(student)

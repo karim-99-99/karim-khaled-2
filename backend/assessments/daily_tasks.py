@@ -384,6 +384,48 @@ def _streak(days_map: dict, today: date, now=None) -> int:
     return streak
 
 
+def _test_student_tasks(user, now, today):
+    from catalog.models import Lesson, Subject
+
+    tasks = []
+    subject_names = []
+    subject_ids = []
+    answered = _answered_map(user.id)
+    for subject in Subject.objects.order_by("order", "id"):
+        lesson = Lesson.objects.filter(subject=subject, is_archived=False).order_by("-order_number", "-id").first()
+        if lesson is None:
+            continue
+        subject_names.append(subject.name)
+        subject_ids.append(subject.id)
+        item = {
+            "id": f"test-col-{lesson.id}",
+            "type": "collection",
+            "title": lesson.title,
+            "question_count": 0,
+            "subject_id": subject.id,
+            "subject_name": subject.name,
+            "lesson_id": lesson.id,
+            "lesson_title": lesson.title,
+            "collection_lesson_id": lesson.id,
+            "collection_sub_lesson_id": None,
+            "is_current_daily": True,
+        }
+        item["href"] = _task_href(item)
+        qids = _question_id_map([item]).get(item["id"], [])
+        item["question_count"] = len(qids)
+        enrich_task_completion(item, answered, None, qids=qids)
+        tasks.append(item)
+    return {
+        "today": today.isoformat(),
+        "tasks": tasks,
+        "subject_names": subject_names,
+        "subject_ids": subject_ids,
+        "today_class_ended": True,
+        "days_map": {},
+        "ended": [],
+    }
+
+
 def current_daily_tasks_for_student(user, *, now=None) -> dict:
     """
     «مهام اليوم» for home + daily-tasks page (Critical #17).
@@ -394,6 +436,8 @@ def current_daily_tasks_for_student(user, *, now=None) -> dict:
     """
     now = now or timezone.now()
     today = to_riyadh(now).date()
+    if getattr(user, "is_test_student", False):
+        return _test_student_tasks(user, now, today)
     ended = _build_ended_sessions(user, now)
     days_map = _day_bucket(ended, {}, now, student_id=user.id)
     today_bucket = days_map.get(today) or {

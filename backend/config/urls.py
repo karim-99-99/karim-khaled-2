@@ -14,7 +14,7 @@ from accounts.telegram_views import (
     telegram_status,
 )
 from accounts.complete_profile import complete_profile
-from accounts.impersonation import admin_enter_user
+from accounts.impersonation import admin_enter_user, admin_trial_student, admin_trial_student_clear
 from accounts.password_reset import confirm_password_reset, request_password_reset
 from accounts.views import (
     LoginView,
@@ -195,6 +195,8 @@ api_patterns = [
     path("admin/users/<int:user_id>/set-subject/", set_teacher_subject),
     path("admin/users/<int:user_id>/set-password/", set_user_password),
     path("admin/users/<int:user_id>/enter/", admin_enter_user),
+    path("admin/trial-student/", admin_trial_student),
+    path("admin/trial-student/clear/", admin_trial_student_clear),
     path("admin/users/<int:user_id>/delete/", delete_user),
     path("admin/lesson-unlocks/", admin_lesson_unlocks),
     path("admin/lesson-board/", admin_lesson_board),

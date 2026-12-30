@@ -60,6 +60,7 @@ class User(AbstractUser):
     )
     gender = models.CharField(max_length=10, choices=Gender.choices, blank=True)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STUDENT)
+    is_test_student = models.BooleanField(default=False)
     class SchoolType(models.TextChoices):
         GOVERNMENT = "government", "حكومية"
         PRIVATE = "private", "أهلية"
@@ -167,6 +168,8 @@ class User(AbstractUser):
 
     @property
     def has_active_subscription(self):
+        if getattr(self, "is_test_student", False):
+            return True
         if hasattr(self, "_has_active_sub_cached"):
             return self._has_active_sub_cached
         cached = self._cached_active_subs()

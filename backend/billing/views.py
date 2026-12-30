@@ -484,7 +484,7 @@ class AdminSubscriptionViewSet(viewsets.ModelViewSet):
 
 
 class AdminPaymentViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Payment.objects.select_related("student").all()
+    queryset = Payment.objects.select_related("student").filter(student__is_test_student=False)
     serializer_class = PaymentSerializer
     permission_classes = [IsAdmin]
     pagination_class = None

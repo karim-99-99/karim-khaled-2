@@ -121,7 +121,7 @@ def admin_accounts(request):
 
     students = []
     for u in (
-        User.objects.filter(role=User.Role.STUDENT)
+        User.objects.filter(role=User.Role.STUDENT, is_test_student=False)
         .select_related("billing_profile")
         .prefetch_related(
             Prefetch(

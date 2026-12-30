@@ -631,6 +631,25 @@ function AccountsTab() {
     navigate("/teacher");
   }
 
+  async function enterTrialStudent() {
+    const info = await client.get("/admin/trial-student/");
+    const adminSession = {
+      access: localStorage.getItem("access"),
+      refresh: localStorage.getItem("refresh"),
+      user: localStorage.getItem("user"),
+    };
+    const { data } = await client.post(`/admin/users/${info.data.id}/enter/`);
+    sessionStorage.setItem("maram_admin_session", JSON.stringify(adminSession));
+    sessionStorage.setItem("maram_impersonation", JSON.stringify({ name: data.impersonation?.name || "طالب تجريبي", role: "student" }));
+    await acceptTokens(data);
+    navigate("/");
+  }
+
+  async function clearTrialAnswers() {
+    const { data } = await client.post("/admin/trial-student/clear/");
+    setTrialNote(`اتمسحت ${data.exams} اختبار و${data.answers} إجابة`);
+  }
+
   const [data, setData] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [view, setView] = useState("pending");
@@ -641,6 +660,7 @@ function AccountsTab() {
   const [error, setError] = useState("");
   const [trialFor, setTrialFor] = useState(null);
   const [billingFor, setBillingFor] = useState(null);
+  const [trialNote, setTrialNote] = useState("");
 
   function load(silent = false) {
     let hadAccounts = false;
@@ -956,6 +976,11 @@ function AccountsTab() {
 
   return (
     <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        <button type="button" className="btn btn-primary" onClick={enterTrialStudent}>دخول كطالب تجريبي</button>
+        <button type="button" className="btn btn-ghost" onClick={clearTrialAnswers}>مسح إجابات التجربة</button>
+        {trialNote ? <span>{trialNote}</span> : null}
+      </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div className="filter-row" style={{ margin: 0 }}>
           <span className={`chip ${view === "pending" ? "active" : ""}`} onClick={() => setView("pending")}>

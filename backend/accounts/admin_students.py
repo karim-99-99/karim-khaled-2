@@ -63,7 +63,7 @@ def _row(user):
 
 def _students():
     return (
-        User.objects.filter(role=User.Role.STUDENT)
+        User.objects.filter(role=User.Role.STUDENT, is_test_student=False)
         .prefetch_related("group_memberships__group")
         .order_by("full_name", "id")
     )
@@ -124,7 +124,7 @@ def admin_student_list(request):
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAdmin])
 def admin_student_detail(request, user_id):
-    user = User.objects.filter(id=user_id, role=User.Role.STUDENT).first()
+    user = User.objects.filter(id=user_id, role=User.Role.STUDENT, is_test_student=False).first()
     if not user:
         return Response({"detail": "الطالب غير موجود"}, status=404)
     if request.method == "PATCH":

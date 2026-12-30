@@ -285,6 +285,11 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
             email = email.lower()
             attrs[self.username_field] = email
             attrs["email"] = email
+        blocked = User.objects.filter(email__iexact=email, is_test_student=True).first()
+        if blocked:
+            raise serializers.ValidationError(
+                {"detail": "الحساب التجريبي يدخل من لوحة المدير بس"}
+            )
         banned = User.objects.filter(
             email__iexact=email, is_active=False
         ).first()

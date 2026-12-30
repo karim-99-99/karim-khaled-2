@@ -1343,9 +1343,9 @@ main .two > *, main .lay > * { min-width: 0; }
 
 **يعتبر خلص لما:** المدير يدخل كطالب، يفتح آخر درس في كل مادة ويحله ويشوف نتيجته في «النتائج». ولما يرجع للوحته، عدد الطلاب والمتابعة زي ما هم.
 
-- الملفات اللي اتعدّلت:
-- اتجرّب إزاي:
-- النتيجة:
+- الملفات اللي اتعدّلت: `backend/accounts/models.py`، `backend/accounts/migrations/0012_test_student.py`، `backend/accounts/impersonation.py`، `backend/accounts/serializers.py`، `backend/accounts/admin_students.py`، `backend/accounts/views.py`، `backend/core/plans.py`، `backend/core/time_rules.py`، `backend/assessments/daily_tasks.py`، `backend/assessments/views.py`، `backend/groups/views.py`، `backend/billing/admin_billing.py`، `backend/billing/views.py`، `backend/config/urls.py`، `frontend/src/pages/AdminPanel.jsx`، `frontend/src/components/Layout.jsx`
+- اتجرّب إزاي: على النسخة المحلية دخل الأدمن بزر «دخول كطالب تجريبي»، وفتح آخر درس رياضيات وآخر درس أحياء، وفتح المهام اليومية، وحل تجميعة أحياء، وفتح النتيجة، ورجع للوحة، وقارن عدد الطلاب والمتابعة، وبعدها مسح إجابات التجربة. وفيزياء وكيمياء مالهمش دروس في النسخة المحلية.
+- النتيجة: الشريط كتب «طالب تجريبي». الدرسين اتفتحوا من غير قفل. المهام اليومية عرضت مهمتين من آخر الدروس. النتيجة ظهرت 100% وفيها السؤال المعدّل. عدد الطلاب فضل «الكل 23» والمتابعة «عدد الحصص 10». المسح كتب «اتمسحت 1 اختبار و2 إجابة». دخول الحساب التجريبي بكلمة مرور رجّع 400. الصور `local45-2-lesson-3-1366.png` و`local45-6-results-1366.png`.
 - المراجع (سيبها فاضية):
 
 ### 88. حساب قراءة لنظام الحسابات
