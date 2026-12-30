@@ -614,6 +614,45 @@ function ParentReportsTab() {
   );
 }
 
+function AccountingKeyCard() {
+  const [prefix, setPrefix] = useState("");
+  const [shown, setShown] = useState("");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    client.get("/admin/accounting-key/").then((res) => setPrefix(res.data.prefix || "")).catch(() => setPrefix(""));
+  }, []);
+
+  async function rotate() {
+    const { data } = await client.post("/admin/accounting-key/");
+    setShown(data.key || "");
+    setPrefix(data.prefix || "");
+    setNote("المفتاح ظاهر مرة واحدة. انسخه دلوقتي.");
+  }
+
+  async function revoke() {
+    try {
+      await client.post("/admin/accounting-key/revoke/");
+      setPrefix("");
+      setShown("");
+      setNote("المفتاح اتلغى");
+    } catch (err) {
+      setNote(err.response?.data?.detail || "الإلغاء ما تمّش");
+    }
+  }
+
+  return (
+    <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+      <strong>مفتاح قراءة نظام الحسابات</strong>
+      <p>{prefix ? `المفتاح الشغال يبدأ بـ ${prefix}` : "مفيش مفتاح شغال"}</p>
+      {shown ? <p>المفتاح: {shown}</p> : null}
+      {note ? <p>{note}</p> : null}
+      <button type="button" className="btn btn-primary" onClick={rotate}>إنشاء أو تجديد المفتاح</button>{" "}
+      <button type="button" className="btn btn-ghost" onClick={revoke}>إلغاء المفتاح</button>
+    </div>
+  );
+}
+
 function AccountsTab() {
   const navigate = useNavigate();
   const { acceptTokens } = useAuth();
@@ -981,6 +1020,7 @@ function AccountsTab() {
         <button type="button" className="btn btn-ghost" onClick={clearTrialAnswers}>مسح إجابات التجربة</button>
         {trialNote ? <span>{trialNote}</span> : null}
       </div>
+      <AccountingKeyCard />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div className="filter-row" style={{ margin: 0 }}>
           <span className={`chip ${view === "pending" ? "active" : ""}`} onClick={() => setView("pending")}>

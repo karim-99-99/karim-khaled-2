@@ -15,6 +15,14 @@ from accounts.telegram_views import (
 )
 from accounts.complete_profile import complete_profile
 from accounts.impersonation import admin_enter_user, admin_trial_student, admin_trial_student_clear
+from accounts.accounting_key import (
+    accounting_groups,
+    accounting_payments,
+    accounting_students,
+    accounting_subscriptions,
+    admin_accounting_key,
+    admin_accounting_key_revoke,
+)
 from accounts.password_reset import confirm_password_reset, request_password_reset
 from accounts.views import (
     LoginView,
@@ -197,6 +205,12 @@ api_patterns = [
     path("admin/users/<int:user_id>/enter/", admin_enter_user),
     path("admin/trial-student/", admin_trial_student),
     path("admin/trial-student/clear/", admin_trial_student_clear),
+    path("admin/accounting-key/", admin_accounting_key),
+    path("admin/accounting-key/revoke/", admin_accounting_key_revoke),
+    path("accounting/students/", accounting_students),
+    path("accounting/subscriptions/", accounting_subscriptions),
+    path("accounting/payments/", accounting_payments),
+    path("accounting/groups/", accounting_groups),
     path("admin/users/<int:user_id>/delete/", delete_user),
     path("admin/lesson-unlocks/", admin_lesson_unlocks),
     path("admin/lesson-board/", admin_lesson_board),

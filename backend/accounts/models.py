@@ -313,3 +313,22 @@ class ParentReport(models.Model):
     def __str__(self):
         return f"{self.report_type} student={self.student_id} ({self.status})"
 
+
+class AccountingReadKey(models.Model):
+    """Hashed read-only key for the accounting system. The raw key is shown once."""
+
+    prefix = models.CharField(max_length=12)
+    key_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="accounting_keys",
+    )
+
+    class Meta:
+        ordering = ["-id"]
+
