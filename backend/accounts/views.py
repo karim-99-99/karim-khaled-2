@@ -50,6 +50,9 @@ class MeView(generics.RetrieveUpdateAPIView):
 @permission_classes([permissions.IsAuthenticated])
 def change_password(request):
     """Change password: requires current password, then new password + confirm."""
+    token = getattr(request, "auth", None)
+    if token is not None and token.get("via_admin"):
+        return Response({"detail": "تغيير كلمة المرور مقفول من جلسة المدير"}, status=403)
     serializer = ChangePasswordSerializer(
         data=request.data, context={"request": request}
     )

@@ -331,6 +331,9 @@ class EpochTokenRefreshSerializer(TokenRefreshSerializer):
             access["role"] = old_refresh["role"]
         if "full_name" in old_refresh:
             access["full_name"] = old_refresh["full_name"]
+        if old_refresh.get("via_admin"):
+            access["via_admin"] = True
+            access["impersonator_id"] = old_refresh.get("impersonator_id")
         data["access"] = str(access)
         if "refresh" in data:
             new_refresh = RefreshToken(data["refresh"])
@@ -339,5 +342,8 @@ class EpochTokenRefreshSerializer(TokenRefreshSerializer):
                 new_refresh["role"] = old_refresh["role"]
             if "full_name" in old_refresh:
                 new_refresh["full_name"] = old_refresh["full_name"]
+            if old_refresh.get("via_admin"):
+                new_refresh["via_admin"] = True
+                new_refresh["impersonator_id"] = old_refresh.get("impersonator_id")
             data["refresh"] = str(new_refresh)
         return data

@@ -241,6 +241,27 @@ export default function Layout() {
         guestLanding ? " guest-landing" : ""
       }${handoffPage ? " handoff-page" : ""}`}
     >
+      {(() => {
+        let session = null;
+        try { session = JSON.parse(sessionStorage.getItem("maram_impersonation") || "null"); } catch { session = null; }
+        if (!session) return null;
+        return (
+          <div style={{ background: "#f5c518", color: "#14213d", padding: "10px 16px", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", fontWeight: 700 }}>
+            <span>{session.role === "student" ? "طالب تجريبي" : session.name}</span>
+            <button type="button" onClick={async () => {
+              const saved = JSON.parse(sessionStorage.getItem("maram_admin_session") || "null");
+              sessionStorage.removeItem("maram_admin_session");
+              sessionStorage.removeItem("maram_impersonation");
+              if (saved?.access) {
+                localStorage.setItem("access", saved.access);
+                localStorage.setItem("refresh", saved.refresh);
+                if (saved.user) localStorage.setItem("user", saved.user);
+              }
+              window.location.assign("/admin/panel?tab=accounts");
+            }}>رجوع للوحة المدير</button>
+          </div>
+        );
+      })()}
       <header className="app-header">
         <NavLink
           to={homePath(user)}

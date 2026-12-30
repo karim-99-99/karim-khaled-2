@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { BillingFollowTab, PaymentPlanTab } from "./AdminBillingTools";
 import AdminWeekGrid from "./AdminWeekGrid";
 import client, { warmApi } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
 
 function contactLabel(account) {
   return account.email || "—";
@@ -613,6 +615,22 @@ function ParentReportsTab() {
 }
 
 function AccountsTab() {
+  const navigate = useNavigate();
+  const { acceptTokens } = useAuth();
+
+  async function enterTeacher(teacher) {
+    const adminSession = {
+      access: localStorage.getItem("access"),
+      refresh: localStorage.getItem("refresh"),
+      user: localStorage.getItem("user"),
+    };
+    const { data } = await client.post(`/admin/users/${teacher.id}/enter/`);
+    sessionStorage.setItem("maram_admin_session", JSON.stringify(adminSession));
+    sessionStorage.setItem("maram_impersonation", JSON.stringify({ name: data.impersonation?.name || teacher.full_name, role: "teacher" }));
+    await acceptTokens(data);
+    navigate("/teacher");
+  }
+
   const [data, setData] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [view, setView] = useState("pending");
@@ -1286,6 +1304,7 @@ function AccountsTab() {
                     </button>
                   </td>
                   <td style={{ whiteSpace: "nowrap" }}>
+                    <button className="btn btn-sm btn-primary" type="button" onClick={() => enterTeacher(t)}>دخول كمدرس</button>{" "}
                     <button className={`btn btn-sm ${t.is_active ? "btn-ghost" : "btn-primary"}`}
                       onClick={() => toggleActive(t.id, t.is_active, t.full_name)}
                       title={t.is_active ? "يوقف دخول الحساب للمنصة كلها" : "يعيد تفعيل الحساب"}>
