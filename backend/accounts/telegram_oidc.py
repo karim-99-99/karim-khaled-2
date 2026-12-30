@@ -115,9 +115,24 @@ def _preflight_telegram_auth_url(url: str) -> None:
         raise ValueError("REDIRECT_URI_NOT_REGISTERED")
 
 
+def purge_stale_telegram_oauth_states() -> int:
+    """Drop expired login attempts and old completed rows so the table cannot grow forever."""
+    now = timezone.now()
+    expired, _ = TelegramOAuthState.objects.filter(
+        consumed_at__isnull=True,
+        expires_at__lt=now,
+    ).delete()
+    old_done, _ = TelegramOAuthState.objects.filter(
+        consumed_at__lt=now - timedelta(days=1),
+    ).delete()
+    return int(expired or 0) + int(old_done or 0)
+
+
 def start_telegram_oauth(redirect_uri: str) -> dict:
     if not telegram_configured():
         raise ValueError("TELEGRAM_NOT_CONFIGURED")
+
+    purge_stale_telegram_oauth_states()
 
     allowed = [
         u.rstrip("/")
