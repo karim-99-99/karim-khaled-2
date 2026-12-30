@@ -206,7 +206,8 @@ function MarketingSeatsCard() {
 }
 
 export default function AdminPanel() {
-  const [tab, setTab] = useState("accounts");
+  const initial = new URLSearchParams(window.location.search).get("tab") || "accounts";
+  const [tab, setTab] = useState(initial);
   return (
     <div>
       <h1 style={{ fontSize: 28, marginBottom: 20 }}>لوحة المدير</h1>

@@ -30,6 +30,11 @@ from accounts.views import (
     set_user_role,
     teacher_list,
 )
+from accounts.admin_students import (
+    admin_student_assign,
+    admin_student_detail,
+    admin_student_list,
+)
 from assessments.practice_views import (
     CollectionCompletionView,
     DailyTasksPageView,
@@ -172,6 +177,9 @@ api_patterns = [
     path("videos/<str:bunny_id>/token/", video_token),
     # Admin user management
     path("admin/accounts/", admin_accounts),
+    path("admin/students/", admin_student_list),
+    path("admin/students/assign/", admin_student_assign),
+    path("admin/students/<int:user_id>/", admin_student_detail),
     path("admin/available-students/", available_students),
     path("admin/teachers/", teacher_list),
     path("admin/users/<int:user_id>/set-active/", set_user_active),

@@ -510,6 +510,14 @@ def delete_user(request, user_id):
             {"detail": "لا يمكن حذف حساب مدير"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    if user.role == User.Role.STUDENT:
+        from .admin_students import student_delete_blocked
+
+        blocked = student_delete_blocked(
+            user, request.data.get("confirm_name") or request.query_params.get("confirm_name")
+        )
+        if blocked:
+            return Response({"detail": blocked}, status=status.HTTP_400_BAD_REQUEST)
 
     detail = {
         "deleted_id": user.id,
