@@ -188,6 +188,21 @@ class SessionViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         user = self.request.user
         instance = self.get_object()
+        if user.is_admin_role and instance.compute_status() != Session.Status.SCHEDULED:
+            schedule_fields = {
+                "title",
+                "title_override",
+                "session_type",
+                "lesson",
+                "subject",
+                "group",
+                "teacher",
+                "start_time",
+                "duration_minutes",
+                "status",
+            }
+            if schedule_fields.intersection(serializer.validated_data):
+                raise ValidationError("الحصة الشغالة أو المنتهية ما تتعدلش.")
 
         if user.is_admin_role:
             group = serializer.validated_data.get("group", instance.group)
@@ -225,7 +240,104 @@ class SessionViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         if not self.request.user.is_admin_role:
             raise PermissionDenied("المدير فقط يحذف الحصص من الجدول")
+        if instance.compute_status() != Session.Status.SCHEDULED:
+            raise ValidationError("الحصة الشغالة أو المنتهية ما تتحذفش.")
         instance.delete()
+
+    @action(detail=False, methods=["post"], permission_classes=[IsAdmin])
+    def weekly(self, request):
+        """Save the same weekday and time for the remaining lessons, or save none."""
+        from datetime import date, timedelta
+
+        from catalog.models import Lesson
+        from core.time_rules import to_riyadh
+
+        lesson_id = request.data.get("lesson")
+        group_id = request.data.get("group")
+        subject_id = request.data.get("subject")
+        if not lesson_id or not group_id or not subject_id or not request.data.get("start_time"):
+            return Response({"detail": "المجموعة والمادة والدرس والوقت مطلوبة"}, status=400)
+        lesson = Lesson.objects.filter(id=lesson_id, subject_id=subject_id).first()
+        if not lesson:
+            return Response({"detail": "الدرس لا يتبع المادة المختارة"}, status=400)
+
+        probe = self.get_serializer(data=request.data)
+        probe.is_valid(raise_exception=True)
+        start = probe.validated_data["start_time"]
+        local = to_riyadh(start) or start
+        season_end = date(2027, 6, 15)
+        taken = set(
+            Session.objects.filter(
+                group_id=group_id, subject_id=subject_id, lesson_id__isnull=False
+            ).values_list("lesson_id", flat=True)
+        )
+        remaining = list(
+            Lesson.objects.filter(
+                subject_id=subject_id,
+                is_archived=False,
+                order_number__gte=lesson.order_number,
+            )
+            .exclude(id__in=taken)
+            .order_by("order_number", "id")
+        )
+        if lesson.id not in [row.id for row in remaining]:
+            remaining.insert(0, lesson)
+
+        planned = []
+        skipped = []
+        cursor = local
+        for row in remaining:
+            placed = False
+            while cursor.date() <= season_end:
+                payload = {
+                    **dict(request.data),
+                    "lesson": row.id,
+                    "title": row.title,
+                    "start_time": cursor.isoformat(),
+                    "session_type": "foundation",
+                }
+                ser = self.get_serializer(data=payload)
+                if ser.is_valid():
+                    planned.append(payload)
+                    placed = True
+                    cursor = cursor + timedelta(days=7)
+                    break
+                detail = ser.errors.get("start_time") or ser.errors.get("detail") or ser.errors
+                if isinstance(detail, list):
+                    detail = detail[0]
+                skipped.append({"date": cursor.date().isoformat(), "reason": str(detail)})
+                cursor = cursor + timedelta(days=7)
+            if not placed:
+                return Response(
+                    {
+                        "detail": "الأسابيع الباقية لا تكفي كل الدروس.",
+                        "skipped": skipped,
+                    },
+                    status=400,
+                )
+
+        created = []
+        with transaction.atomic():
+            for payload in planned:
+                ser = self.get_serializer(data=payload)
+                ser.is_valid(raise_exception=True)
+                group = ser.validated_data.get("group")
+                subject = ser.validated_data.get("subject")
+                teacher, teacher_name = self._resolve_teacher(group, subject, None)
+                session = ser.save(teacher=teacher, teacher_name=teacher_name)
+                if not session.bbb_meeting_id:
+                    session.bbb_meeting_id = meeting_id_for(session.id)
+                    session.save(update_fields=["bbb_meeting_id"])
+                created.append(session.id)
+        return Response(
+            {
+                "created": created,
+                "count": len(created),
+                "skipped": skipped,
+                "detail": f"تم حفظ {len(created)} حصص",
+            },
+            status=201,
+        )
 
     def _can_join(self, session, user):
         if user.is_admin_role:

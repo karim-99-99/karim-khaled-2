@@ -325,6 +325,15 @@ class SessionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"title_override": "عنوان الحصة الإضافية مطلوب (يكتبه المدير)."}
             )
+        lesson = attrs.get("lesson", getattr(self.instance, "lesson", None))
+        if (
+            (self.instance is None or not getattr(self.instance, "pk", None))
+            and session_type != Session.SessionType.EXTRA
+            and not lesson
+        ):
+            raise serializers.ValidationError({"lesson": "اختر الدرس"})
+        if lesson and subject and getattr(lesson, "subject_id", None) not in (None, getattr(subject, "id", subject)):
+            raise serializers.ValidationError({"lesson": "الدرس لا يتبع المادة المختارة"})
         if not start:
             return attrs
 
@@ -370,6 +379,11 @@ class SessionSerializer(serializers.ModelSerializer):
                 or f"#{row.id}"
             )
 
+        def _clock(moment):
+            hour = moment.hour
+            suffix = "ص" if hour < 12 else "م"
+            return f"{hour % 12 or 12}:{moment.minute:02d} {suffix}"
+
         def _when(row):
             local = row.start_time
             try:
@@ -378,7 +392,8 @@ class SessionSerializer(serializers.ModelSerializer):
                 local = to_riyadh(row.start_time) or row.start_time
             except Exception:
                 pass
-            return local.strftime("%Y-%m-%d %H:%M")
+            end_local = local + timedelta(minutes=row.duration_minutes or 60)
+            return f"{_clock(local)} - {_clock(end_local)}"
 
         # Include long sessions that started earlier but still cover this slot.
         lookback = start - timedelta(hours=36)
@@ -389,9 +404,9 @@ class SessionSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {
                         "start_time": (
-                            f"لا يمكن جدولة حصة متعارضة مع حصة «{_label(row)}» "
-                            f"لنفس المدرس ({_when(row)}). "
-                            "اختر وقتاً لا يتداخل مع أي حصة أخرى للمدرس في أي مجموعة أو مادة."
+                            f"{getattr(row.teacher, 'full_name', '') or 'المدرس'} مع "
+                            f"{getattr(row.group, 'name', '') or 'مجموعة أخرى'} "
+                            f"من {_when(row)}"
                         )
                     }
                 )

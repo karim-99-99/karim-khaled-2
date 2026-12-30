@@ -163,8 +163,43 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
                         },
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                from django.utils import timezone
+                from scheduling.models import Session
+
+                future = Session.objects.filter(
+                    group=group,
+                    subject_id=subject_id,
+                    start_time__gt=timezone.now(),
+                )
+                move = request.data.get("move_future")
+                if future.exists() and move in (None, ""):
+                    return Response(
+                        {
+                            "detail": (
+                                f"فيه {future.count()} حصص جاية على المدرس الحالي. "
+                                "انقلها للمدرس الجديد لو فاضي، أو سيبها زي ما هي."
+                            ),
+                            "code": "future_sessions",
+                            "future_count": future.count(),
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
                 existing.teacher = teacher
                 existing.save(update_fields=["teacher"])
+                if str(move) in ("1", "true", "True"):
+                    for session in future:
+                        clash = Session.objects.filter(
+                            teacher=teacher,
+                            start_time__lt=session.end_time,
+                        ).exclude(pk=session.pk)
+                        busy = any(
+                            row.start_time < session.end_time and row.end_time > session.start_time
+                            for row in clash
+                        )
+                        if not busy:
+                            session.teacher = teacher
+                            session.teacher_name = teacher.full_name or ""
+                            session.save(update_fields=["teacher", "teacher_name"])
                 return Response(GroupTeacherSerializer(existing).data, status=200)
 
             link = GroupTeacher.objects.create(
