@@ -2469,6 +2469,7 @@ function ScheduleTab() {
   });
   const pickedSubject = uniqueSubjects.find((s) => String(s.id) === String(form.subject));
   const lessonTitles = [...new Set(lessons.map((l) => (l.title || "").trim()).filter(Boolean))];
+  const lessonChoices = lessons.filter((l) => l.id && (l.title || "").trim());
 
   useEffect(() => {
     if (!teacherId || !weekKey) {
@@ -2533,11 +2534,11 @@ function ScheduleTab() {
     });
   }
 
-  function resetForm() {
+  function resetForm({ keepMsg = false } = {}) {
     setForm(EMPTY);
     setEditingId(null);
     setOriginalSchedule(null);
-    setMsg("");
+    if (!keepMsg) setMsg("");
   }
 
   async function save() {
@@ -2582,7 +2583,7 @@ function ScheduleTab() {
         await client.post("/sessions/", payload);
       }
       setMsg(editingId ? "تم تحديث الحصة" : "تم حفظ الحصة");
-      resetForm();
+      resetForm({ keepMsg: true });
       load();
     } catch (e) {
       const detail =
@@ -2717,14 +2718,19 @@ function ScheduleTab() {
               <select
                 className="form-control"
                 style={{ marginBottom: 8 }}
-                value={lessonTitles.includes(form.title) ? form.title : ""}
+                value={form.lesson || ""}
                 onChange={(e) => {
-                  if (e.target.value) set("title", e.target.value);
+                  const picked = lessonChoices.find((l) => String(l.id) === e.target.value);
+                  setForm((f) => ({
+                    ...f,
+                    lesson: e.target.value,
+                    title: picked ? picked.title : f.title,
+                  }));
                 }}
               >
                 <option value="">اختر من دروس المادة…</option>
-                {lessonTitles.map((title) => (
-                  <option key={title} value={title}>{title}</option>
+                {lessonChoices.map((lesson) => (
+                  <option key={lesson.id} value={lesson.id}>{lesson.title}</option>
                 ))}
               </select>
             )}
