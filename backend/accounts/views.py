@@ -477,9 +477,9 @@ def set_user_password(request, user_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
     password = (request.data.get("password") or "").strip()
-    if len(password) < 6:
+    if len(password) < 8:
         return Response(
-            {"detail": "كلمة المرور يجب أن تكون 6 أحرف على الأقل"},
+            {"detail": "كلمة المرور يجب أن تكون 8 أحرف على الأقل"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     user.set_password(password)

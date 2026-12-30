@@ -823,12 +823,7 @@ function AccountsTab() {
     }
   }
 
-  async function grantSubscription(userId) {
-    const daysRaw = window.prompt(
-      "مدة تفعيل الاشتراك بالأيام (مثال: 30 أو 90 أو 180 أو 365):",
-      "30"
-    );
-    if (daysRaw === null) return;
+  async function grantSubscription(userId, daysRaw) {
     const days = Number(daysRaw);
     if (!Number.isFinite(days) || days <= 0) {
       window.alert("أدخل عدداً صحيحاً من الأيام أكبر من صفر");
@@ -1208,7 +1203,7 @@ function AccountsTab() {
                     ) : (
                       <span className="badge badge-expired">بدون كلمة مرور</span>
                     )}{" "}
-                    <button className="btn btn-sm btn-secondary" onClick={() => resetPassword(s)}>
+                    <button className="btn btn-sm btn-secondary" onClick={() => navigate(`/admin/students/${s.id}`)}>
                       تعيين كلمة مرور
                     </button>
                   </td>
@@ -1235,7 +1230,7 @@ function AccountsTab() {
                     <button className="btn btn-sm btn-secondary" onClick={() => setBillingFor(s)}>
                       فوترة يدوية
                     </button>{" "}
-                    <button className="btn btn-sm btn-secondary" onClick={() => grantSubscription(s.id)}>
+                    <button className="btn btn-sm btn-secondary" onClick={() => navigate(`/admin/students/${s.id}`)}>
                       مدة التفعيل
                     </button>{" "}
                     <button className="btn btn-sm btn-ghost" style={{ color: "var(--error)" }}

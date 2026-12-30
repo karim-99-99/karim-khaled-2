@@ -128,7 +128,7 @@ function StudentList() {
       <div className="ad-find">
         <button type="button" className="btn sec" disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
         <span>صفحة {page}</span>
-        <button type="button" className="btn sec" disabled={page * 20 >= (data.count || 0)} onClick={() => setPage(page + 1)}>التالي</button>
+        <button type="button" className="btn sec" disabled={page * 25 >= (data.count || 0)} onClick={() => setPage(page + 1)}>التالي</button>
       </div>
     </div>
   );
@@ -145,6 +145,7 @@ function StudentFile({ id }) {
   const [phone, setPhone] = useState("");
   const [guardian, setGuardian] = useState("");
   const [password, setPassword] = useState("");
+  const [days, setDays] = useState("30");
   const [confirmStop, setConfirmStop] = useState(false);
   const [confirmTrial, setConfirmTrial] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -258,8 +259,23 @@ function StudentFile({ id }) {
           <label>كلمة المرور الجديدة
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
+          <label>مدة الاشتراك بالأيام
+            <input type="text" value={days} onChange={(e) => setDays(e.target.value)} />
+          </label>
           <button type="button" className="btn sec" onClick={async () => {
             try {
+              await client.post(`/admin/users/${id}/grant-subscription/`, { days: Number(days) });
+              setMsg("تم تحديث مدة الاشتراك");
+            } catch (err) {
+              setBad(err.response?.data?.detail || "تعذّر تحديث المدة");
+            }
+          }}>حفظ مدة الاشتراك</button>
+          <button type="button" className="btn sec" onClick={async () => {
+            try {
+              if (password.length < 8) {
+                setBad("كلمة المرور يجب أن تكون 8 أحرف على الأقل");
+                return;
+              }
               await client.post(`/admin/users/${id}/set-password/`, { password });
               setMsg("تم تعيين كلمة المرور");
             } catch (err) {

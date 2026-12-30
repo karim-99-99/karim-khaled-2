@@ -170,7 +170,7 @@ export default function AdminPayments() {
               {due.map((row) => (
                 <div className="lesson-row" key={row.id}>
                   <div>
-                    <b>{row.student?.full_name || row.id}</b>
+                    <b>{row.full_name || row.student?.full_name || row.id}</b>
                     <small>{row.overdue ? "متأخر" : "قادم"} · {row.next_due} · {row.remaining}</small>
                   </div>
                   {row.student?.phone ? (

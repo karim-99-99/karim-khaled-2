@@ -122,7 +122,7 @@ def admin_student_list(request):
         for key in ("all", "ng", "late", "end", "try", "sub", "new", "off", "nm")
     }
     filtered = [row for row in searched if keep(row, chosen)]
-    size = 20
+    size = 25
     start = (page - 1) * size
     return Response(
         {
