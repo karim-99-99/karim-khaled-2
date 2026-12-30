@@ -231,10 +231,12 @@ class SessionViewSet(viewsets.ModelViewSet):
         update_fields = ["zoom_link", "status"]
         if joined != instance.teacher_joined_zoom:
             instance.teacher_joined_zoom = bool(joined)
-            instance.teacher_joined_zoom_at = (
-                timezone.now() if instance.teacher_joined_zoom else None
-            )
+            if instance.teacher_joined_zoom and instance.teacher_joined_zoom_at is None:
+                instance.teacher_joined_zoom_at = timezone.now()
             update_fields.extend(["teacher_joined_zoom", "teacher_joined_zoom_at"])
+        if status_val == Session.Status.DONE and instance.ended_at is None:
+            instance.ended_at = timezone.now()
+            update_fields.append("ended_at")
         instance.save(update_fields=update_fields)
 
     def perform_destroy(self, instance):
@@ -446,7 +448,8 @@ class SessionViewSet(viewsets.ModelViewSet):
 
         if moderator and not user.is_student:
             session.teacher_joined_zoom = True
-            session.teacher_joined_zoom_at = timezone.now()
+            if session.teacher_joined_zoom_at is None:
+                session.teacher_joined_zoom_at = timezone.now()
             session.save(
                 update_fields=["teacher_joined_zoom", "teacher_joined_zoom_at"]
             )
@@ -498,8 +501,23 @@ class SessionViewSet(viewsets.ModelViewSet):
         if joined is None:
             joined = True
         session.teacher_joined_zoom = bool(joined)
-        session.teacher_joined_zoom_at = timezone.now() if session.teacher_joined_zoom else None
+        if session.teacher_joined_zoom and session.teacher_joined_zoom_at is None:
+            session.teacher_joined_zoom_at = timezone.now()
         session.save(update_fields=["teacher_joined_zoom", "teacher_joined_zoom_at"])
+        return Response(SessionSerializer(session, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"])
+    def end(self, request, pk=None):
+        session = self.get_object()
+        user = request.user
+        if user.is_student:
+            raise PermissionDenied()
+        if not user.is_admin_role and not self._teacher_owns_session(session, user):
+            raise PermissionDenied("حصصك فقط")
+        if session.ended_at is None:
+            session.ended_at = timezone.now()
+        session.status = Session.Status.DONE
+        session.save(update_fields=["ended_at", "status"])
         return Response(SessionSerializer(session, context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=["get", "put", "patch"])

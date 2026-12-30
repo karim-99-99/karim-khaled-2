@@ -21,6 +21,8 @@ class SessionSerializer(serializers.ModelSerializer):
     join_mode = serializers.SerializerMethodField()
     can_join = serializers.SerializerMethodField()
     join_hint = serializers.SerializerMethodField()
+    teacher_joined_at = serializers.SerializerMethodField()
+    teacher_lateness = serializers.SerializerMethodField()
     is_extra = serializers.BooleanField(read_only=True)
     # datetime-local has no offset. Always read and write it as Asia/Riyadh,
     # so a class entered for today is not stored as the next Riyadh day.
@@ -55,6 +57,9 @@ class SessionSerializer(serializers.ModelSerializer):
             "join_hint",
             "teacher_joined_zoom",
             "teacher_joined_zoom_at",
+            "teacher_joined_at",
+            "ended_at",
+            "teacher_lateness",
             "status",
             "session_number",
             "my_attendance",
@@ -74,6 +79,9 @@ class SessionSerializer(serializers.ModelSerializer):
             "attendance_summary",
             "teacher_joined_zoom",
             "teacher_joined_zoom_at",
+            "teacher_joined_at",
+            "ended_at",
+            "teacher_lateness",
             "bbb_meeting_id",
             "bbb_configured",
             "join_mode",
@@ -84,6 +92,14 @@ class SessionSerializer(serializers.ModelSerializer):
     def get_subject_theme_key(self, obj):
         subject = getattr(obj, "subject", None)
         return getattr(subject, "theme_key", "") or ""
+
+    def get_teacher_joined_at(self, obj):
+        return obj.teacher_joined_zoom_at
+
+    def get_teacher_lateness(self, obj):
+        from scheduling.lateness import teacher_lateness
+
+        return teacher_lateness(obj)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

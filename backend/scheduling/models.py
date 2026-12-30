@@ -71,6 +71,7 @@ class Session(models.Model):
         help_text="هل سجّل المدرس دخوله إلى Zoom لهذه الحصة",
     )
     teacher_joined_zoom_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
     # Stub until Task 30 (class_ratings). Non-null = rating saved.
     rated_at = models.DateTimeField(
         null=True,
@@ -161,6 +162,8 @@ def sync_session_statuses(queryset=None):
             scheduled_ids.append(s.id)
     if done_ids:
         Session.objects.filter(id__in=done_ids).update(status=Session.Status.DONE)
+        now_done = timezone.now()
+        Session.objects.filter(id__in=done_ids, ended_at__isnull=True).update(ended_at=now_done)
     if live_ids:
         Session.objects.filter(id__in=live_ids).update(status=Session.Status.LIVE)
     if scheduled_ids:

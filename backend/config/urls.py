@@ -114,6 +114,12 @@ from core.views import (
 )
 from groups.views import AdminGroupViewSet, TeacherGroupViewSet
 from scheduling.lock_views import admin_schedule_locks
+from scheduling.follow import (
+    admin_follow_detail,
+    admin_follow_list,
+    admin_follow_remind,
+    admin_follow_student,
+)
 from scheduling.views import (
     SessionViewSet,
     admin_closed_windows,
@@ -190,6 +196,10 @@ api_patterns = [
     path("admin/users/<int:user_id>/delete/", delete_user),
     path("admin/lesson-unlocks/", admin_lesson_unlocks),
     path("admin/lesson-board/", admin_lesson_board),
+    path("admin/follow/", admin_follow_list),
+    path("admin/follow/<int:session_id>/", admin_follow_detail),
+    path("admin/follow/<int:session_id>/remind/", admin_follow_remind),
+    path("admin/follow/students/<int:student_id>/", admin_follow_student),
     path("admin/users/<int:user_id>/grant-subscription/", admin_grant_subscription),
     path("admin/users/<int:user_id>/activate-trial/", admin_activate_trial),
     path("admin/users/<int:user_id>/cancel-trial/", admin_cancel_trial),
