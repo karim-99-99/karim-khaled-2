@@ -78,6 +78,7 @@ export default function AdminLessons() {
       <div className="ad-shell">
         <nav className="ad-rail" aria-label="أقسام لوحة المدير">
           <Link to="/admin/students">الطلاب</Link>
+          <Link to="/admin/groups">المجموعات</Link>
           <Link to="/admin/lessons" aria-current="page">فتح الدروس</Link>
           <Link to="/admin/panel?tab=parent-reports">تقارير الأولياء</Link>
           <Link to="/admin/panel?tab=schedule">جدول الحصص</Link>

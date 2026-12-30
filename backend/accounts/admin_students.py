@@ -182,11 +182,18 @@ def admin_student_assign(request):
     ids = request.data.get("student_ids") or []
     if request.data.get("student_id"):
         ids = [request.data.get("student_id")]
-    moved = []
+    from groups.capacity import GROUP_CAPACITY, capacity_error
+
+    incoming = []
     for raw in ids:
         student = User.objects.filter(id=raw, role=User.Role.STUDENT).first()
-        if not student:
-            continue
+        if student:
+            incoming.append(student)
+    already = GroupStudent.objects.filter(group=group, student__in=incoming).count()
+    if group.student_links.count() - already + len(incoming) > GROUP_CAPACITY:
+        return Response({"detail": capacity_error()}, status=400)
+    moved = []
+    for student in incoming:
         GroupStudent.objects.filter(student=student).exclude(group=group).delete()
         GroupStudent.objects.get_or_create(group=group, student=student)
         moved.append(student.id)

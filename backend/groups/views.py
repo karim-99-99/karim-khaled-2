@@ -26,12 +26,71 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
+    @action(detail=False, methods=["get"])
+    def ungrouped(self, request):
+        from billing.trial import billing_payload
+        from core.plans import is_gold_student
+
+        rows = []
+        taken = set(GroupStudent.objects.values_list("student_id", flat=True))
+        for student in User.objects.filter(role=User.Role.STUDENT, is_active=True).exclude(id__in=taken):
+            billing = billing_payload(student) or {}
+            if is_gold_student(student) or billing.get("trial_active"):
+                rows.append({"id": student.id, "full_name": student.full_name})
+        return Response({"students": rows})
+
+    @action(detail=False, methods=["post"])
+    def distribute(self, request):
+        from billing.trial import billing_payload
+        from core.plans import is_gold_student
+        from .capacity import GROUP_CAPACITY
+
+        taken = set(GroupStudent.objects.values_list("student_id", flat=True))
+        waiting = []
+        for student in User.objects.filter(role=User.Role.STUDENT, is_active=True).exclude(id__in=taken).order_by("id"):
+            billing = billing_payload(student) or {}
+            if is_gold_student(student) or billing.get("trial_active"):
+                waiting.append(student)
+        groups = list(StudyGroup.objects.order_by("id"))
+        placed = []
+        left = []
+        for student in waiting:
+            target = next((group for group in groups if group.student_links.count() < GROUP_CAPACITY), None)
+            if not target:
+                left.append(student.id)
+                continue
+            GroupStudent.objects.create(group=target, student=student)
+            placed.append({"student_id": student.id, "group_id": target.id})
+        return Response({"placed": placed, "left": left, "detail": f"تم توزيع {len(placed)} طلاب"})
+
+    def destroy(self, request, *args, **kwargs):
+        group = self.get_object()
+        if group.student_links.exists():
+            return Response(
+                {"detail": "المجموعة فيها طلاب. انقلهم أولًا."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
+
     @action(detail=True, methods=["get", "post"])
     def students(self, request, pk=None):
         group = self.get_object()
         if request.method == "POST":
             student_id = request.data.get("student_id")
             student = get_object_or_404(User, id=student_id, role=User.Role.STUDENT)
+            from .capacity import capacity_error, group_is_full
+
+            already = GroupStudent.objects.filter(group=group, student=student).exists()
+            if not already and group_is_full(group):
+                return Response(
+                    {"detail": capacity_error()},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if GroupStudent.objects.filter(student=student).exclude(group=group).exists():
+                return Response(
+                    {"detail": "الطالب في مجموعة أخرى. انقله من مجموعته."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             link, created = GroupStudent.objects.get_or_create(
                 group=group, student=student
             )
@@ -72,6 +131,13 @@ class AdminGroupViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         target = get_object_or_404(StudyGroup, id=target_id)
+        from .capacity import capacity_error, group_is_full
+
+        if group_is_full(target):
+            return Response(
+                {"detail": capacity_error()},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if int(target.id) == int(group.id):
             return Response(
                 {"detail": "الطالب موجود بالفعل في هذه المجموعة"},

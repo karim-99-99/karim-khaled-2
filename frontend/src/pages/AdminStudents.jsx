@@ -18,7 +18,7 @@ const FILTERS = [
 const RAIL = [
   ["/admin/students", "الطلاب", true],
   ["/admin/panel?tab=follow", "المتابعة", false],
-  ["/admin/panel?tab=groups", "المجموعات", true],
+  ["/admin/groups", "المجموعات", true],
   ["/admin/panel?tab=schedule", "جدول الحصص", true],
   ["/admin/lessons", "فتح الدروس", false],
   ["/admin/panel?tab=payments", "المدفوعات", true],

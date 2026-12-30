@@ -15,11 +15,14 @@
 .ad-filters button[aria-pressed=true]{background:#0d467d;color:#fff;border-color:#0d467d}
 .ad-row{display:grid;grid-template-columns:36px minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr) auto;gap:8px;align-items:center;background:#fff;border:1px solid #dbe5ef;border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .ad-row small{display:block;color:#566479}
-.lesson-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1px solid #dbe5ef;border-radius:12px;padding:12px;margin-bottom:8px}
-.lesson-row>div{min-width:0;flex:1}
+.lesson-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1px solid #dbe5ef;border-radius:12px;padding:12px;margin-bottom:8px}
+.lesson-row>div{min-width:140px;flex:1 1 160px}
 .lesson-row b,.lesson-row small{display:block;white-space:normal;overflow-wrap:anywhere}
 .lesson-row small{color:#566479;margin-top:4px}
 .lesson-row .btn{flex:none}
+.lesson-row select{flex:1 1 160px;width:auto;min-width:140px}
+.ad label.lesson-row{display:flex;flex-direction:row;align-items:center}
+.ad label.lesson-row input[type=checkbox]{display:inline-block;width:22px;min-height:22px;flex:none;margin:0}
 .ad-file{background:#fff;border:1px solid #dbe5ef;border-radius:16px;padding:16px}
 .ad-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .ad-tabs button{min-height:42px;border:1px solid #dbe5ef;border-radius:11px;background:#fff;padding:6px 12px;font-weight:700;cursor:pointer}

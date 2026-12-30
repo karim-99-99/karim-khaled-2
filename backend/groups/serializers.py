@@ -109,6 +109,7 @@ class StudyGroupSerializer(serializers.ModelSerializer):
     expired_count = serializers.SerializerMethodField()
     unsubscribed_count = serializers.SerializerMethodField()
     teachers = GroupTeacherSerializer(source="teacher_links", many=True, read_only=True)
+    next_session = serializers.SerializerMethodField()
 
     class Meta:
         model = StudyGroup
@@ -121,6 +122,7 @@ class StudyGroupSerializer(serializers.ModelSerializer):
             "expired_count",
             "unsubscribed_count",
             "teachers",
+            "next_session",
             "created_at",
         ]
         extra_kwargs = {
@@ -143,6 +145,24 @@ class StudyGroupSerializer(serializers.ModelSerializer):
         if qs.exists():
             raise serializers.ValidationError("يوجد مجموعة بهذا الاسم بالفعل")
         return name
+
+    def get_next_session(self, obj):
+        from django.utils import timezone
+        from scheduling.models import Session
+
+        row = (
+            Session.objects.filter(group=obj, start_time__gte=timezone.now())
+            .order_by("start_time")
+            .first()
+        )
+        if not row:
+            return None
+        return {
+            "id": row.id,
+            "start_time": row.start_time,
+            "subject_name": row.subject.name if row.subject_id else "",
+            "title": row.display_title,
+        }
 
     def get_student_count(self, obj):
         if hasattr(obj, "_student_count_ann"):
