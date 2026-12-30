@@ -337,6 +337,11 @@ def request_my_free_trial(request):
 
     if not getattr(request.user, "is_student", False):
         return Response({"detail": "التفعيل متاح للطلبة فقط"}, status=status.HTTP_403_FORBIDDEN)
+    if not getattr(request.user, "profile_complete", False):
+        return Response(
+            {"detail": "أكمل بياناتك قبل تفعيل الأسبوع المجاني"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     try:
         profile, sub = student_self_activate_free_trial(

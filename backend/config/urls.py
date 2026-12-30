@@ -13,6 +13,8 @@ from accounts.telegram_views import (
     telegram_start,
     telegram_status,
 )
+from accounts.complete_profile import complete_profile
+from accounts.password_reset import confirm_password_reset, request_password_reset
 from accounts.views import (
     LoginView,
     MeView,
@@ -129,6 +131,9 @@ api_patterns = [
     path("auth/refresh/", RefreshView.as_view()),
     path("auth/me/", MeView.as_view()),
     path("auth/change-password/", change_password),
+    path("auth/complete-profile/", complete_profile),
+    path("auth/password-reset/", request_password_reset),
+    path("auth/password-reset/confirm/", confirm_password_reset),
     path("auth/telegram/status/", telegram_status),
     path("auth/telegram/start/", telegram_start),
     path("auth/telegram/begin/", telegram_begin),

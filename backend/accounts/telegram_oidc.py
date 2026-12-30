@@ -474,7 +474,6 @@ def upsert_telegram_user_from_claims(claims: dict) -> User:
             changed.append("phone")
         if changed:
             user.save(update_fields=changed)
-        _start_student_free_trial(user)
         return user
 
     email = f"tg_{tg_id}@telegram.oauth.local"
@@ -497,7 +496,6 @@ def upsert_telegram_user_from_claims(claims: dict) -> User:
             return existing
         user.phone = None
         user.save()
-    _start_student_free_trial(user)
     return user
 
 

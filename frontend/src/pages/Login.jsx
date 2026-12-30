@@ -27,15 +27,13 @@ export default function Login() {
       navigate(postAuthPath(u));
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      const arabicDetail =
-        typeof detail === "string" && /[\u0600-\u06FF]/.test(detail) ? detail : "";
-      const contentType = String(err?.response?.headers?.["content-type"] || "");
-      if (!err?.response || !contentType.includes("application/json")) {
-        setError("تعذّر الاتصال بالسيرفر. انتظر قليلاً ثم أعد المحاولة.");
-      } else if (arabicDetail) {
-        setError(arabicDetail);
+      const status = err?.response?.status;
+      if (status === 401) {
+        setError("كلمة المرور غير صحيحة");
+      } else if (typeof detail === "string" && detail.includes("إيقاف")) {
+        setError(detail);
       } else {
-        setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+        setError("الموقع مشغول الآن، جرّب بعد دقيقة");
       }
     } finally {
       setBusy(false);
@@ -87,6 +85,10 @@ export default function Login() {
             {busy ? "…" : "تسجيل الدخول بالبريد"}
           </button>
         </form>
+
+        <p className="auth-foot">
+          <Link to="/forgot-password">نسيت كلمة المرور؟</Link>
+        </p>
 
         <p className="auth-foot">
           ليس لديك حساب؟{" "}

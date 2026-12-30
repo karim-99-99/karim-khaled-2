@@ -31,6 +31,41 @@ export default function HandoffLanding({ ctaTo = "/register" }) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
+    const ensureChrome = () => {
+      root.querySelectorAll("a").forEach((link) => {
+        const label = (link.textContent || "").replace(/\s+/g, " ").trim();
+        if (label !== "احجز مقعدك" || link.dataset.loginAdded === "1") return;
+        link.dataset.loginAdded = "1";
+        const login = document.createElement("a");
+        login.href = "/login";
+        login.textContent = "تسجيل الدخول";
+        login.style.cssText =
+          "display:inline-flex;align-items:center;min-height:44px;margin-inline-start:10px;font-weight:800;color:#0c2f55;";
+        link.insertAdjacentElement("afterend", login);
+        const parent = link.parentElement;
+        if (parent) parent.style.gap = "8px";
+      });
+
+      if (!root.querySelector("[data-landing-footer]")) {
+        const footer = document.createElement("footer");
+        footer.dataset.landingFooter = "1";
+        footer.style.cssText =
+          "max-width:1240px;margin:0 auto;padding:18px 16px 28px;display:flex;flex-wrap:wrap;gap:12px 16px;justify-content:center;font-size:13px;";
+        [
+          ["الأسعار", "/pricing"],
+          ["الشروط", "/terms"],
+          ["الخصوصية", "/privacy"],
+          ["الاسترداد", "/refund-policy"],
+          ["اتصل بنا", "/contact"],
+        ].forEach(([label, href]) => {
+          const a = document.createElement("a");
+          a.href = href;
+          a.textContent = label;
+          footer.appendChild(a);
+        });
+        root.appendChild(footer);
+      }
+    };
 
     let cancelled = false;
     client
@@ -48,6 +83,11 @@ export default function HandoffLanding({ ctaTo = "/register" }) {
       const label = (a.textContent || "").replace(/\s+/g, " ").trim();
 
       if (href.startsWith("http") || href.startsWith("mailto:")) return;
+      if (href.startsWith("/") && !href.startsWith("/#")) {
+        e.preventDefault();
+        navigate(href);
+        return;
+      }
 
       // Booking CTAs → create account / continue subscription
       if (
@@ -65,9 +105,14 @@ export default function HandoffLanding({ ctaTo = "/register" }) {
       }
     }
 
+    ensureChrome();
+    const observer = new MutationObserver(() => ensureChrome());
+    observer.observe(root, { childList: true, subtree: true });
+
     root.addEventListener("click", onClick);
     return () => {
       cancelled = true;
+      observer.disconnect();
       root.removeEventListener("click", onClick);
     };
   }, [ctaTo, navigate]);

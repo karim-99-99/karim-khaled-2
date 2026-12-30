@@ -663,7 +663,7 @@ function AccountsTab() {
       .then(([accountsRes]) => {
         setData(accountsRes.data);
         try {
-          sessionStorage.setItem("zad_admin_accounts_v1", JSON.stringify(accountsRes.data));
+          sessionStorage.removeItem("zad_admin_accounts_v1");
         } catch {
           /* ignore */
         }

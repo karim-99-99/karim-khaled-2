@@ -55,6 +55,20 @@ for _host in ("api.maramedu.com", "maramedu.com", "www.maramedu.com"):
 # Public site URL (custom domain). Used for Telegram redirects and BBB return links.
 SITE_URL = (env("SITE_URL", "https://maramedu.com") or "https://maramedu.com").rstrip("/")
 
+# Password reset mail. Local DEBUG prints the message; production needs EMAIL_HOST.
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = int(env("EMAIL_PORT", "587") or "587")
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "noreply@maramedu.com")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

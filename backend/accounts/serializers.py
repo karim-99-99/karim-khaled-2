@@ -25,6 +25,7 @@ class UserSerializer(serializers.ModelSerializer):
     is_gold = serializers.SerializerMethodField()
     is_silver = serializers.SerializerMethodField()
     billing = serializers.SerializerMethodField()
+    profile_complete = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = User
@@ -52,9 +53,11 @@ class UserSerializer(serializers.ModelSerializer):
             "is_gold",
             "is_silver",
             "billing",
+            "profile_complete",
             "created_at",
         ]
         read_only_fields = [
+            "profile_complete",
             "id",
             "role",
             "email",
@@ -179,11 +182,13 @@ class RegisterSerializer(serializers.ModelSerializer):
             "school_name",
             "school_type",
         ]
+        extra_kwargs = {"email": {"validators": []}}
 
     def validate_email(self, value):
+        value = (value or "").strip().lower()
         if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError("هذا البريد مسجل بالفعل")
-        return value.lower()
+            raise serializers.ValidationError("الإيميل مسجّل قبل كده")
+        return value
 
     def validate_phone(self, value):
         normalized = normalize_phone(value)
@@ -243,19 +248,12 @@ class RegisterSerializer(serializers.ModelSerializer):
             validated_data["phone"] = to_e164(phone) or phone
         if guardian:
             validated_data["guardian_phone"] = to_e164(guardian) or guardian
+        from django.utils import timezone
+
+        validated_data["terms_accepted_at"] = timezone.now()
         user = User.objects.create_user(
             password=password, role=User.Role.STUDENT, **validated_data
         )
-        try:
-            from billing.trial import ensure_signup_free_trial
-
-            ensure_signup_free_trial(user)
-        except Exception:
-            import logging
-
-            logging.getLogger(__name__).exception(
-                "signup free trial failed user=%s", user.id
-            )
         return user
 
 
@@ -285,18 +283,6 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
                 {"detail": "تم إيقاف حسابك، برجاء التواصل مع الإدارة."}
             )
         data = super().validate(attrs)
-        if getattr(self.user, "is_student", False):
-            try:
-                from billing.trial import ensure_signup_free_trial
-
-                ensure_signup_free_trial(self.user)
-                self.user = User.objects.get(pk=self.user.pk)
-            except Exception:
-                import logging
-
-                logging.getLogger(__name__).exception(
-                    "signup free trial failed user=%s", self.user.id
-                )
         # Access token from refresh.access_token does not copy custom claims.
         access = AccessToken(data["access"])
         stamp_token_epoch(access, self.user)

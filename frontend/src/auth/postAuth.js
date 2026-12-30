@@ -8,5 +8,8 @@ export function needsTrialActivation(user) {
 }
 
 export function postAuthPath(user) {
+  if (user?.role === "student" && user.profile_complete === false) {
+    return "/complete-profile";
+  }
   return needsTrialActivation(user) ? "/activate" : "/";
 }

@@ -1,10 +1,13 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 
-export function RequireAuth({ children }) {
+export function RequireAuth({ children, allowIncomplete = false }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="spinner">جاري التحميل…</div>;
   if (!user) return <Navigate to="/login" replace />;
+  if (!allowIncomplete && user.role === "student" && user.profile_complete === false) {
+    return <Navigate to="/complete-profile" replace />;
+  }
   return children;
 }
 

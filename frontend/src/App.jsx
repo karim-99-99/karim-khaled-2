@@ -5,6 +5,9 @@ import { RequireAuth, RequireGold, RequireRole } from "./components/Guards";
 
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const CompleteProfile = lazy(() => import("./pages/CompleteProfile"));
 const Register = lazy(() => import("./pages/Register"));
 const ActivateTrial = lazy(() => import("./pages/ActivateTrial"));
 const Courses = lazy(() => import("./pages/Courses"));
@@ -54,6 +57,9 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/complete-profile" element={<RequireAuth allowIncomplete><CompleteProfile /></RequireAuth>} />
           <Route path="/register" element={<Register />} />
           <Route path="/activate" element={<RequireAuth><ActivateTrial /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />

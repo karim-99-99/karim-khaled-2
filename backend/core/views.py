@@ -63,6 +63,14 @@ def home_free_content(request):
         preview = row.get("bunny_video_id") or section_vids.get(row["id"], "")
         row["preview_bunny_id"] = preview
 
+    # Public visitors must not receive a direct video link or a Drive URL.
+    if not getattr(request.user, "is_authenticated", False):
+        for row in payload:
+            for key in ("bunny_video_id", "preview_bunny_id", "pdf_url"):
+                value = str(row.get(key) or "")
+                if "://" in value or "drive.google" in value or "docs.google" in value:
+                    row[key] = ""
+
     return Response(
         {
             "subjects": SubjectSerializer(subjects, many=True).data,
