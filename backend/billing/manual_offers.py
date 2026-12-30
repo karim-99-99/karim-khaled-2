@@ -95,6 +95,13 @@ def set_custom_installment_schedule(
     d3 = parse_date(str(due3)) if due3 else None
     if not (d1 and d2 and d3):
         raise ValueError("حدد تواريخ الأقساط الثلاثة بصيغة YYYY-MM-DD")
+    from billing.clock import billing_today
+
+    today = billing_today()
+    if d1 < today or d2 < today or d3 < today:
+        raise ValueError("تواريخ الأقساط ما تكونش في الماضي")
+    if not (d1 < d2 < d3):
+        raise ValueError("الأقساط لازم تكون بالترتيب: الأول قبل التاني، والتاني قبل التالت")
 
     default_amt = gold_installment_amount()
     a1 = _dec(amount1, default_amt) if amount1 not in (None, "") else default_amt

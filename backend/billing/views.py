@@ -666,7 +666,12 @@ def admin_mark_offer_paid(request, user_id, offer_id):
     offer = ManualBillingOffer.objects.filter(id=offer_id, student=student).first()
     if not offer:
         return Response({"detail": "العرض غير موجود"}, status=404)
-    mark_manual_offer_paid(offer, actor=request.user, reference=request.data.get("reference") or "")
+    if not request.data.get("confirmed"):
+        return Response({"detail": "أكد تعليم العرض كمدفوع"}, status=400)
+    method = (request.data.get("method") or "").strip()
+    if method not in ("transfer", "cash"):
+        return Response({"detail": "اختار طريقة الدفع: تحويل أو كاش"}, status=400)
+    mark_manual_offer_paid(offer, actor=request.user, reference=request.data.get("reference") or method)
     return Response({"status": "offer_paid", "billing": billing_payload(student)})
 
 

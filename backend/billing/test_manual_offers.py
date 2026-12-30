@@ -118,7 +118,7 @@ class ManualBillingPathsTests(TestCase):
         self.client.force_authenticate(user=self.admin)
         paid = self.client.post(
             f"/api/admin/users/{self.student.id}/billing/offers/{offer_id}/mark-paid/",
-            {},
+            {"confirmed": True, "method": "transfer"},
             format="json",
         )
         self.assertEqual(paid.status_code, 200, paid.data)

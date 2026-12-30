@@ -1499,6 +1499,8 @@ function ManualBillingModal({ student, onDone }) {
   const [openNow, setOpenNow] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [payMethod, setPayMethod] = useState("transfer");
+  const [payConfirm, setPayConfirm] = useState(null);
   const [msg, setMsg] = useState("");
   const [offers, setOffers] = useState(student?.billing?.offers || []);
 
@@ -1588,13 +1590,22 @@ function ManualBillingModal({ student, onDone }) {
   }
 
   async function markPaid(offerId) {
+    const offer = offers.find((row) => row.id === offerId);
+    const method = payMethod === "cash" ? "cash" : "transfer";
+    if (!payConfirm) {
+      setPayConfirm(offerId);
+      setErr("");
+      setMsg(`تأكيد: ${student.full_name} · ${offer?.amount || ""} · ${method === "cash" ? "كاش" : "تحويل"}`);
+      return;
+    }
     setBusy(true);
     setErr("");
     try {
       const { data } = await client.post(
         `/admin/users/${student.id}/billing/offers/${offerId}/mark-paid/`,
-        {}
+        { confirmed: true, method }
       );
+      setPayConfirm(null);
       setMsg("تم تعليم العرض كمدفوع");
       if (data.billing?.offers) setOffers(data.billing.offers);
     } catch (e) {
@@ -1705,6 +1716,12 @@ function ManualBillingModal({ student, onDone }) {
             {offers.length > 0 ? (
               <div style={{ marginTop: 8 }}>
                 <strong style={{ fontSize: 13 }}>عروض حديثة</strong>
+                <label style={{ display: "block", marginTop: 8, fontSize: 13 }}>طريقة الدفع
+                  <select className="form-control" value={payMethod} onChange={(e) => { setPayMethod(e.target.value); setPayConfirm(null); }}>
+                    <option value="transfer">تحويل</option>
+                    <option value="cash">كاش</option>
+                  </select>
+                </label>
                 <ul style={{ margin: "8px 0 0", paddingInlineStart: 18, fontSize: 13 }}>
                   {offers.slice(0, 8).map((o) => (
                     <li key={o.id} style={{ marginBottom: 6 }}>
@@ -1726,7 +1743,7 @@ function ManualBillingModal({ student, onDone }) {
                             disabled={busy}
                             onClick={() => markPaid(o.id)}
                           >
-                            تعليم مدفوع
+                            {payConfirm === o.id ? "اضغط مرة ثانية للتأكيد" : "تعليم مدفوع"}
                           </button>
                         </>
                       ) : null}
