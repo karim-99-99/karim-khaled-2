@@ -164,7 +164,8 @@ export default function TeacherAvailability() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [period, setPeriod] = useState({ weekday: 5, start_time: "16:00", end_time: "17:00" });
+  const [period, setPeriod] = useState({ weekday: 5, start_time: "16:00", end_time: "18:00" });
+  const [savedKey, setSavedKey] = useState("");
   const dragRef = useRef(null);
   const [draft, setDraft] = useState(null);
 
@@ -186,7 +187,9 @@ export default function TeacherAvailability() {
           start_time: String(s.start_time).slice(0, 5),
           end_time: String(s.end_time).slice(0, 5),
         }));
-        setSlots(normalizeSlots(rows).map((s) => ({ ...s, id: uid() })));
+        const loaded = normalizeSlots(rows).map((s) => ({ ...s, id: uid() }));
+        setSlots(loaded);
+        setSavedKey(JSON.stringify(loaded.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time }))));
         setClosed(
           (res.data?.closed || []).map((s) => ({
             weekday: Number(s.weekday),
@@ -211,6 +214,22 @@ export default function TeacherAvailability() {
 
   const badSlots = useMemo(() => slots.filter(isBad), [slots]);
   const canSave = badSlots.length === 0 && !busy && !loading && !loadFailed;
+  const dirty = savedKey !== "" && JSON.stringify(slots.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time }))) !== savedKey;
+
+  function changeWeek(next) {
+    if (dirty && !window.confirm("عندك تعديلات لم تُحفظ")) return;
+    setWeek(next);
+  }
+
+  useEffect(() => {
+    const onLeave = (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
   const totalHours = useMemo(
     () => slots.reduce((sum, s) => sum + Math.max(0, hoursOf(s)), 0),
     [slots],
@@ -364,6 +383,11 @@ export default function TeacherAvailability() {
           end_time: String(s.end_time).slice(0, 5),
         })),
       );
+      setSavedKey(JSON.stringify(rows.map((s) => ({
+        weekday: Number(s.weekday),
+        start_time: String(s.start_time).slice(0, 5),
+        end_time: String(s.end_time).slice(0, 5),
+      }))));
       if (data?.warning) setErr(data.warning);
       else setMsg("تم حفظ مواعيدك المتاحة ✓");
     } catch (e) {
@@ -441,22 +465,28 @@ export default function TeacherAvailability() {
         >
           نسخ مواعيد الأسبوع الماضي
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, -7))}>
-          الأسبوع السابق
-        </button>
-        <strong>
-          {isoDate(week)} — {isoDate(addDays(week, 6))}
-        </strong>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, 7))}>
-          الأسبوع التالي
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWeek(saturdayOf(new Date()))}>
+        <div className="week-nav">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => changeWeek(addDays(week, -7))}>
+            الأسبوع السابق
+          </button>
+          <strong>
+            {isoDate(week)} — {isoDate(addDays(week, 6))}
+          </strong>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => changeWeek(addDays(week, 7))}>
+            الأسبوع التالي
+          </button>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => changeWeek(saturdayOf(new Date()))}>
           هذا الأسبوع
         </button>
       </div>
       {closed.length > 0 && (
         <div className="banner" style={{ marginBottom: 12 }}>
-          الإدارة أغلقت {closed.length} وقتًا في هذا الأسبوع. لا تُجدول حصص داخلها.
+          الإدارة أغلقت:{" "}
+          {closed
+            .map((row) => `${DAY_NAME[row.weekday] || ""} ${row.start_time}–${row.end_time}`)
+            .join("، ")}
+          . لا تُجدول حصص داخلها.
         </div>
       )}
 

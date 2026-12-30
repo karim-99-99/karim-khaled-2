@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { teachableSubjectIds } from "../auth/teacherScope";
 import client from "../api/client";
 import { joinLiveSession } from "../utils/joinLiveSession";
+import { classesTodayLabel, groupsLabel } from "../utils/arabicCount";
 import { toArabicDigits } from "../utils/sessionDate";
 import {
   DEFAULT_LOGO,
@@ -125,7 +126,8 @@ export default function TeacherPanel() {
     }
   }
 
-  async function handleRemind(studentId) {
+  async function handleRemind(studentId, studentName) {
+    if (!window.confirm(`إرسال تذكير لولي أمر ${studentName || "الطالب"}؟`)) return;
     setRemindMsg("");
     try {
       const res = await client.post(`/teacher/students/${studentId}/remind/`, {
@@ -264,8 +266,8 @@ export default function TeacherPanel() {
         <div className="kpi">
           <span className="ic">📅</span>
           <div>
-            <b>{toArabicDigits(kpis.classes_today ?? 0)}</b>
-            <small>حصص اليوم</small>
+            <b>{classesTodayLabel(kpis.classes_today ?? 0)}</b>
+            <small>اليوم</small>
           </div>
         </div>
         <div className="kpi">
@@ -273,7 +275,7 @@ export default function TeacherPanel() {
           <div>
             <b>{toArabicDigits(kpis.students ?? 0)}</b>
             <small>
-              طالب في {toArabicDigits(kpis.groups ?? 0)} مجموعات
+              {groupsLabel(kpis.groups ?? 0)}
             </small>
           </div>
         </div>
@@ -460,7 +462,7 @@ export default function TeacherPanel() {
                         <button
                           type="button"
                           className="btn soft"
-                          onClick={() => handleRemind(s.id)}
+                          onClick={() => handleRemind(s.id, s.full_name)}
                         >
                           تذكير
                         </button>
