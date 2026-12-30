@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { BUSINESS } from "../legal/business";
 import Price, { CurrencyLabel } from "../components/Price";
 import { PLAN_FEATURES, fetchPlans, formatPriceText } from "../utils/plans";
+import { formatDay, formatDayTime, formatMoney } from "../utils/displayFormat";
 import {
   markCheckoutStarted,
   trackBeginCheckout,
@@ -17,11 +18,7 @@ const PAYMENTS_COMING_SOON = "جاري تفعيل هذه الخاصية قريب
 function formatTrialEnd(iso) {
   if (!iso) return "";
   try {
-    return new Date(iso).toLocaleString("ar-EG", {
-      timeZone: "Asia/Riyadh",
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
+    return formatDayTime(iso);
   } catch {
     return iso;
   }
@@ -359,13 +356,19 @@ export default function Subscription() {
         </div>
       ) : null}
 
+      {billing?.quote?.season_closed ? (
+        <div className="banner" style={{ marginBottom: 24 }}>انتهى موسم التحصيلي</div>
+      ) : null}
+
       {showInstallments && (
         <div className="card" style={{ padding: 24, marginBottom: 24 }}>
-          <h2 style={{ fontSize: 20, marginBottom: 8 }}>أقساط الباقة الذهبية</h2>
+          <h2 style={{ fontSize: 20, marginBottom: 8 }}>
+            {state?.subscription?.plan === "diamond" ? "أقساط الخطة المخصصة" : "أقساط الباقة الذهبية"}
+          </h2>
           <p style={{ color: "var(--text-muted)", marginBottom: 16, fontSize: 14 }}>
             {billing?.billing_mode === "manual"
               ? "أقساط بمواعيد مخصصة من الإدارة"
-              : `${installments.length} دفعات · ${installments.map((row) => `${row.amount} ريال`).join(" ثم ")}`}
+              : `${installments.length} دفعات · ${installments.map((row) => formatMoney(row.amount)).join(" ثم ")}`}
           </p>
           <p style={{ color: "var(--text-muted)", marginBottom: 16, fontSize: 14 }}>
             الدفع من صفحة الفاتورة بالبطاقة أو Apple Pay. زر Apple Pay يظهر على الآيفون أو الماك إذا كان مفعّلاً على الجهاز.
@@ -389,7 +392,7 @@ export default function Subscription() {
                 <div>
                   <strong>القسط {row.number}</strong>
                   <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                    {row.amount} {row.currency} · استحقاق {row.due_date}
+                    {formatMoney(row.amount)} · استحقاق {formatDay(row.due_date)}
                     {row.overdue && row.status !== "paid" ? " · متأخر" : ""}
                   </div>
                   <div style={{ fontSize: 13, marginTop: 4 }}>
@@ -398,6 +401,11 @@ export default function Subscription() {
                 </div>
                 {row.status === "paid" ? (
                   <span className="badge badge-active">✓ تم</span>
+                ) : billing?.quote?.options?.installment?.available === false ? (
+                  <span className="badge">الدفع بالتقسيط غير متاح</span>
+                ) : (billing?.quote?.options?.installment?.numbers || []).includes(row.number) &&
+                  (billing?.quote?.options?.installment?.numbers || []).length > 1 ? (
+                  <span className="badge">ضمن دفعة {formatMoney(billing.quote.options.installment.amount)}</span>
                 ) : (
                   <button
                     type="button"
@@ -417,6 +425,17 @@ export default function Subscription() {
               </div>
             ))}
           </div>
+          {billing?.quote?.options?.installment?.available &&
+          (billing?.quote?.options?.installment?.numbers || []).length > 1 ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ marginTop: 16 }}
+              onClick={() => payInstallment(billing.quote.options.installment.numbers[0])}
+            >
+              ادفع القسطين معًا {formatMoney(billing.quote.options.installment.amount)}
+            </button>
+          ) : null}
           <div style={{ marginTop: 16 }}>
             <button
               type="button"
@@ -482,8 +501,8 @@ export default function Subscription() {
                 <div>
                   <strong>{row.title || row.kind_label || row.kind}</strong>
                   <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                    {row.amount} {row.currency}
-                    {row.due_date ? ` · استحقاق ${row.due_date}` : ""}
+                    {formatMoney(row.amount)}
+                    {row.due_date ? ` · استحقاق ${formatDay(row.due_date)}` : ""}
                   </div>
                   <div style={{ fontSize: 13, marginTop: 4 }}>
                     {STATUS_AR[row.status] || row.status}
@@ -538,7 +557,7 @@ export default function Subscription() {
             </div>
             <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
               {p.id === "gold"
-                ? `أو 3× ${p.installment_amount || 330} ر.س`
+                ? `أو 3× ${formatMoney(p.installment_amount || 330)}`
                 : `دفعة واحدة · حتى ${p.season_end || ""}`}
             </div>
             <ul style={{ textAlign: "start", fontSize: 13, marginTop: 10, paddingInlineStart: 18 }}>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { formatDayTime } from "../utils/displayFormat";
 
 const ROLE_LABEL = {
   student: "طالب",
@@ -164,10 +165,7 @@ export default function Profile() {
             label="تاريخ التسجيل"
             value={
               user.created_at
-                ? new Date(user.created_at).toLocaleString("ar-EG", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })
+                ? formatDayTime(user.created_at)
                 : "—"
             }
           />

@@ -103,7 +103,7 @@ export default function Courses() {
             >
               <span className="logo-wrap">
                 <img
-                  src={s.theme?.logo || `/subjects/${key === "physics" ? "physics" : key}.png?v=4`}
+                  src={s.theme?.logo || `/${key === "physics" ? "physics" : key}.webp`}
                   alt={s.name || ""}
                   loading="lazy"
                   decoding="async"

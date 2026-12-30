@@ -4,6 +4,7 @@ import { BillingFollowTab, PaymentPlanTab } from "./AdminBillingTools";
 import AdminWeekGrid from "./AdminWeekGrid";
 import client, { warmApi } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { formatDay, formatDayTime } from "../utils/displayFormat";
 
 function contactLabel(account) {
   return account.email || "—";
@@ -582,13 +583,7 @@ function ParentReportsTab() {
                   </div>
                   <div style={{ color: "var(--text-muted)", fontSize: 13, margin: "6px 0 10px" }}>
                     {r.sent_at || r.created_at
-                      ? new Date(r.sent_at || r.created_at).toLocaleString("ar-EG", {
-                          timeZone: "Asia/Riyadh",
-                          day: "numeric",
-                          month: "long",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })
+                      ? formatDayTime(r.sent_at || r.created_at)
                       : ""}
                     {r.created_by_name ? ` · ${r.created_by_name}` : ""}
                   </div>
@@ -1250,7 +1245,7 @@ function AccountsTab() {
                       <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
                         {s.billing.billing_mode_label || s.billing.billing_mode || ""}
                         {s.billing.trial_ends_at
-                          ? ` · تجربة حتى ${new Date(s.billing.trial_ends_at).toLocaleDateString("ar-EG")}`
+                          ? ` · تجربة حتى ${formatDay(s.billing.trial_ends_at)}`
                           : ""}
                         {s.billing.content_unlock_frozen ? " · مجمّد" : ""}
                       </div>
@@ -1856,18 +1851,12 @@ function PendingRow({ account, subjects, onDone }) {
       <td>{account.phone || "—"}</td>
       <td style={{ whiteSpace: "nowrap", fontSize: 13 }}>
         {account.created_at
-          ? new Date(account.created_at).toLocaleString("ar-EG", {
-              dateStyle: "short",
-              timeStyle: "short",
-            })
+          ? formatDayTime(account.created_at)
           : "—"}
         {account.billing?.trial_requested_at ? (
           <div style={{ color: "var(--text-muted)", fontSize: 11, marginTop: 4 }}>
             طلب التجربة:{" "}
-            {new Date(account.billing.trial_requested_at).toLocaleString("ar-EG", {
-              dateStyle: "short",
-              timeStyle: "short",
-            })}
+            {formatDayTime(account.billing.trial_requested_at)}
           </div>
         ) : null}
       </td>

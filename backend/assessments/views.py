@@ -1396,8 +1396,8 @@ class StartSimulatorView(APIView):
         mix_labels = {
             "easy": "سهل",
             "medium": "متوسط",
-            "advanced": "متقدم",
-            "challenge": "تحدي",
+            "advanced": "صعب",
+            "challenge": "صعب",
         }
         if not title_override:
             if take_all and len(lesson_ids) == 1:

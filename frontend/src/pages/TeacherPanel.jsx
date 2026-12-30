@@ -52,6 +52,7 @@ export default function TeacherPanel() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [joiningId, setJoiningId] = useState(null);
+  const [ratingChoices, setRatingChoices] = useState([]);
   const [remindMsg, setRemindMsg] = useState("");
   const [tick, setTick] = useState(0);
 
@@ -294,7 +295,7 @@ export default function TeacherPanel() {
           onClick={() => {
             const ids = kpis.needs_rating_ids || [];
             if (ids.length === 1) navigate(`/teacher/sessions/${ids[0]}/rate`);
-            else if (ids.length > 1) navigate("/teacher/schedule?tab=past");
+            else if (ids.length > 1) setRatingChoices(ids);
           }}
         >
           <span className="ic">⭐</span>
@@ -304,6 +305,22 @@ export default function TeacherPanel() {
           </div>
         </button>
       </div>
+
+      {ratingChoices.length > 1 ? (
+        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <b>حصص تحتاج تقييم</b>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+            {ratingChoices.map((id) => {
+              const row = myClasses.find((item) => item.id === id);
+              return (
+                <Link key={id} className="btn btn-secondary" to={`/teacher/sessions/${id}/rate`}>
+                  {row ? `${row.title} · ${row.group_name}` : `حصة ${id}`}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div className="two">
         <div className="card">

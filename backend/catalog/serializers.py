@@ -40,6 +40,11 @@ class LessonSectionSerializer(serializers.ModelSerializer):
         user = getattr(request, "user", None) if request else None
         if user is not None and not student_subject_allowed(user, obj.lesson.subject):
             return True
+        if getattr(user, "is_student", False):
+            from billing.plan_engine import season_closed
+
+            if season_closed(user):
+                return True
         if user_has_full_content_access(user):
             return False
         return not lesson_is_free_preview(obj.lesson)
@@ -102,6 +107,11 @@ class LessonListSerializer(serializers.ModelSerializer):
         user = getattr(request, "user", None) if request else None
         if user is not None and not student_subject_allowed(user, obj.subject):
             return True
+        if getattr(user, "is_student", False):
+            from billing.plan_engine import season_closed
+
+            if season_closed(user):
+                return True
         if user_has_full_content_access(user):
             return False
         return not lesson_is_free_preview(obj)

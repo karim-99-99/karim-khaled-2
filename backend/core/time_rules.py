@@ -378,6 +378,14 @@ def eligible_lesson_ids_for_simulator(user, subject_ids, now=None) -> list[int] 
         return None
     if is_silver_student(user) or not is_gold_student(user):
         return None
+    from core.access import student_on_free_trial_preview
+
+    if student_on_free_trial_preview(user):
+        return list(
+            Lesson.objects.filter(
+                subject_id__in=subject_ids, is_archived=False, order_number=1
+            ).values_list("id", flat=True)
+        )
     allowed = []
     for sid in subject_ids:
         ended = _foundation_ended_count(user, sid, now=now)

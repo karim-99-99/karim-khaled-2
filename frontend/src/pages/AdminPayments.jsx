@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import client from "../api/client";
+import { formatDayTime, formatMoney } from "../utils/displayFormat";
 import "./AdminStudents.css";
 
 function riyadhMonth(value) {
@@ -22,7 +23,7 @@ function statusLabel(row) {
 
 function when(value) {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return formatDayTime(value);
 }
 
 function kindLabel(row) {
@@ -149,7 +150,7 @@ export default function AdminPayments() {
                 <div className="lesson-row" key={row.id}>
                   <div>
                     <b>{row.student_name}</b>
-                    <small>{when(row.paid_at || row.created_at)} · {row.installment_label || kindLabel(row)} · {row.amount}</small>
+                    <small>{when(row.paid_at || row.created_at)} · {row.installment_label || kindLabel(row)} · {formatMoney(row.amount)}</small>
                     <small>{methodLabel(row)} · {row.gateway_reference || "—"}</small>
                     {duplicate(row) ? <small>قد تكون مكررة</small> : null}
                   </div>

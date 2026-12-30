@@ -1,20 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import client from "../api/client";
+import { formatDayTime } from "../utils/displayFormat";
 
 function formatReportTime(iso) {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleString("ar-EG", {
-      timeZone: "Asia/Riyadh",
-      day: "numeric",
-      month: "long",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
+  return formatDayTime(iso);
 }
 
 export default function StudentReports() {

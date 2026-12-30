@@ -27,14 +27,73 @@ main.container {
   flex: none;
 }
 
+main.container:has(.tests-hub) {
+  padding-inline: 16px;
+}
+
 .tests-hub,
 .exams-exact {
-  padding-inline: 16px;
+  padding-inline: 0;
+}
+
+.session-card .session-date,
+.session-card .session-date__names {
+  width: 100%;
+}
+
+@media (max-width: 700px) {
+  .session-card.session-skin {
+    flex-wrap: wrap !important;
+    align-items: stretch !important;
+  }
+
+  .session-card__body {
+    flex: 1 1 180px !important;
+    width: calc(100% - 72px);
+    min-width: 0;
+  }
+
+  .session-card.session-skin .btn {
+    width: 100%;
+  }
+
+  .session-date__time,
+  .session-date__hijri,
+  .session-date__gregorian {
+    white-space: nowrap;
+  }
+}
+
+.session-date__dayline {
+  gap: 12px;
 }
 
 @media (max-width: 430px) {
   .handoff-landing a[aria-label="الدعم الفني على تيليجرام"] > span:last-child {
     display: none !important;
+  }
+
+  .handoff-landing a[aria-label="الدعم الفني على تيليجرام"] {
+    position: fixed !important;
+    left: 8px !important;
+    right: auto !important;
+    bottom: 78px !important;
+  }
+
+  .handoff-landing section,
+  .handoff-landing footer {
+    padding-left: 72px !important;
+    box-sizing: border-box;
+  }
+
+  .handoff-landing div[style*="width: 390px"] {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .handoff-landing .f2 {
+    left: 8px !important;
+    right: auto !important;
   }
 }
 

@@ -35,16 +35,15 @@ export function currencyName(code) {
 
 export function formatAmount(price) {
   const n = Number(price);
-  return Number.isFinite(n)
-    ? n.toLocaleString("ar-EG", { maximumFractionDigits: 2 })
-    : String(price);
+  if (!Number.isFinite(n)) return String(price);
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
-/** Plain-text price (buttons / attributes). SAR uses the Unicode riyal sign. */
+/** Plain-text price (buttons / attributes). */
 export function formatPriceText(price, currency) {
   const amount = formatAmount(price);
   if (String(currency).toUpperCase() === "SAR") {
-    return `⃁ ${amount}`;
+    return `${amount} ريال`;
   }
   return `${amount} ${currencyName(currency)}`;
 }

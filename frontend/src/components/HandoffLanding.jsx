@@ -23,7 +23,11 @@ function applySeats(root, seatsLeft) {
   const n = String(Math.max(0, Math.min(10, Number(seatsLeft))));
   nodes.forEach((el) => {
     el.dataset.seatsLeft = "1";
-    el.textContent = n;
+    if (el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE) {
+      if (el.firstChild.nodeValue !== n) el.firstChild.nodeValue = n;
+    } else if (el.textContent !== n) {
+      el.textContent = n;
+    }
     if (el.parentElement) el.parentElement.style.display = "";
   });
 }
@@ -43,10 +47,17 @@ function applyPlanCopy(root, plan) {
     }
     if (plan?.installment_count) {
       t = node.nodeValue || "";
-      node.nodeValue = t
+      const amounts = (plan.installments || [])
+        .map((row) => String(row.amount || "").replace(/\.00$/, ""))
+        .filter(Boolean);
+      let next = t
         .replace(/3 دفعات/g, `${plan.installment_count} دفعات`)
         .replace(/990/g, String(plan.full_price || plan.price || "990"))
         .replace(/330/g, String(plan.installment_amount || "330"));
+      if (amounts.length && next.includes("دفعات") && !next.includes(amounts[0])) {
+        next = `${next.trim()} · ${amounts.join(" + ")}`;
+      }
+      node.nodeValue = next;
     }
   }
 }
@@ -170,7 +181,6 @@ export default function HandoffLanding({ ctaTo = "/activate" }) {
     const observer = new MutationObserver(() => {
       ensureChrome();
       refreshCopy();
-      fixMobileBits();
       if (seatsLeft !== undefined) applySeats(root, seatsLeft);
     });
     observer.observe(root, { childList: true, subtree: true });
