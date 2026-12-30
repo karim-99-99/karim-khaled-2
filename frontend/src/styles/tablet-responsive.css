@@ -1,5 +1,9 @@
 /* Tablet / iPad / phone — designed layouts, not only “not broken”. */
 
+main.container--bleed:has(.breadcrumb) {
+  padding: 24px;
+}
+
 main.container,
 main .grid,
 main .two,

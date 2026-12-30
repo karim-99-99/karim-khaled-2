@@ -581,11 +581,19 @@ function ParentReportsTab() {
                             : "badge-expired"
                       }`}
                     >
-                      {r.status}
+                      {r.status === "sent" ? "أُرسل" : r.status === "no_parent" ? "ولي الأمر غير مربوط" : r.status}
                     </span>
                   </div>
                   <div style={{ color: "var(--text-muted)", fontSize: 13, margin: "6px 0 10px" }}>
-                    {r.sent_at || r.created_at}
+                    {r.sent_at || r.created_at
+                      ? new Date(r.sent_at || r.created_at).toLocaleString("ar-EG", {
+                          timeZone: "Asia/Riyadh",
+                          day: "numeric",
+                          month: "long",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })
+                      : ""}
                     {r.created_by_name ? ` · ${r.created_by_name}` : ""}
                   </div>
                   <pre

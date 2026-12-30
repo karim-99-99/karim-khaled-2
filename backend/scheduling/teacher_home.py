@@ -358,6 +358,7 @@ def build_teacher_home(user, *, now=None) -> dict:
         if y_start <= s.start_time < today_end
     ]
 
+    needs_rating_ids = []
     needs_rating_count = 0
     for s in scoped.filter(
         rated_at__isnull=True,
@@ -365,6 +366,7 @@ def build_teacher_home(user, *, now=None) -> dict:
     ).only("id", "start_time", "duration_minutes", "status", "rated_at"):
         if session_ended(s, now):
             needs_rating_count += 1
+            needs_rating_ids.append(s.id)
 
     my_classes = [
         _serialize_session(s, now, group_student_count.get(s.group_id, 0))
@@ -574,6 +576,7 @@ def build_teacher_home(user, *, now=None) -> dict:
             "groups": len(group_ids),
             "completion_pct": completion_pct,
             "needs_rating": needs_rating_count,
+            "needs_rating_ids": needs_rating_ids,
         },
         "next_class": next_class,
         "my_classes": my_classes,

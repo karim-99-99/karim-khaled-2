@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { teachableSubjectIds } from "../auth/teacherScope";
 import client from "../api/client";
@@ -46,6 +46,7 @@ function statusPillClass(key) {
 
 export default function TeacherPanel() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -286,13 +287,22 @@ export default function TeacherPanel() {
             <small>إنجاز الواجبات والتجميعات</small>
           </div>
         </div>
-        <div className="kpi">
+        <button
+          type="button"
+          className="kpi"
+          style={{ border: 0, background: "transparent", textAlign: "inherit", cursor: "pointer" }}
+          onClick={() => {
+            const ids = kpis.needs_rating_ids || [];
+            if (ids.length === 1) navigate(`/teacher/sessions/${ids[0]}/rate`);
+            else if (ids.length > 1) navigate("/teacher/schedule?tab=past");
+          }}
+        >
           <span className="ic">⭐</span>
           <div>
             <b className="kpi-red">{toArabicDigits(kpis.needs_rating ?? 0)}</b>
             <small>حصة تحتاج تقييم</small>
           </div>
-        </div>
+        </button>
       </div>
 
       <div className="two">
