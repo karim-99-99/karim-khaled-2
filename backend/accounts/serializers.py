@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
+from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import (
     TokenObtainPairSerializer,
     TokenRefreshSerializer,
@@ -305,9 +306,24 @@ class EpochTokenRefreshSerializer(TokenRefreshSerializer):
     """Keep auth_epoch on rotated refresh + new access (required #8)."""
 
     def validate(self, attrs):
-        data = super().validate(attrs)
         old_refresh = RefreshToken(attrs["refresh"])
         epoch = old_refresh.get("auth_epoch", 0)
+        try:
+            epoch_i = int(epoch)
+        except (TypeError, ValueError):
+            epoch_i = 0
+        user = User.objects.filter(pk=old_refresh.get("user_id")).only(
+            "auth_epoch", "is_active"
+        ).first()
+        # A newer login bumps auth_epoch. The previous refresh must die too,
+        # otherwise the old device keeps minting access tokens that every API rejects.
+        if (
+            user is None
+            or not user.is_active
+            or int(user.auth_epoch or 0) != epoch_i
+        ):
+            raise InvalidToken("تم تسجيل الدخول من جهاز آخر — أعد تسجيل الدخول.")
+        data = super().validate(attrs)
         access = AccessToken(data["access"])
         access["auth_epoch"] = epoch
         if "role" in old_refresh:

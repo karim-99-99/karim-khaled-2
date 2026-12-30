@@ -5,7 +5,31 @@ const baseURL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8010/api";
 // Render free tier cold-starts can take 30–60s; keep timeout high but warm the API early.
 const client = axios.create({ baseURL, timeout: 60000 });
 
+const AUTH_FREE_PATHS = [
+  "/auth/login/",
+  "/auth/register/",
+  "/auth/refresh/",
+  "/auth/telegram/",
+];
+
+function requestPath(config) {
+  return String(config?.url || "");
+}
+
+function isAuthFreeRequest(config) {
+  const url = requestPath(config);
+  return AUTH_FREE_PATHS.some((part) => url.includes(part));
+}
+
 client.interceptors.request.use((config) => {
+  // A stale Bearer token makes even the login call carry a dead session.
+  // Login/register/refresh must go out without Authorization.
+  if (isAuthFreeRequest(config)) {
+    if (config.headers) {
+      delete config.headers.Authorization;
+    }
+    return config;
+  }
   const token = localStorage.getItem("access");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -22,6 +46,10 @@ export function refreshAccess() {
     refreshPromise = axios
       .post(`${baseURL}/auth/refresh/`, { refresh }, { timeout: 60000 })
       .then(({ data }) => {
+        // A newer login may have replaced this session while refresh was in flight.
+        if (localStorage.getItem("refresh") !== refresh) {
+          return localStorage.getItem("access");
+        }
         localStorage.setItem("access", data.access);
         if (data.refresh) localStorage.setItem("refresh", data.refresh);
         return data.access;
@@ -63,18 +91,23 @@ client.interceptors.response.use(
       error.response?.status === 401 &&
       original &&
       !original._retry &&
-      !String(original.url || "").includes("/auth/refresh/") &&
+      !isAuthFreeRequest(original) &&
       localStorage.getItem("refresh")
     ) {
       original._retry = true;
+      const refreshAtFailure = localStorage.getItem("refresh");
       try {
         const access = await refreshAccess();
         original.headers = original.headers || {};
         original.headers.Authorization = `Bearer ${access}`;
         return client(original);
       } catch (refreshErr) {
-        // Only wipe the session on a real auth rejection — not timeouts/5xx/cold start.
-        if (isAuthFailure(refreshErr)) {
+        // Only wipe the session that actually failed. A login that finished
+        // while this refresh was in flight must keep its new tokens.
+        if (
+          isAuthFailure(refreshErr) &&
+          localStorage.getItem("refresh") === refreshAtFailure
+        ) {
           clearAuth();
           if (!window.location.pathname.startsWith("/login")) {
             window.location.href = "/login";

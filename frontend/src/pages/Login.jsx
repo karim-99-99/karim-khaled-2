@@ -25,8 +25,17 @@ export default function Login() {
     try {
       const u = await login(email, password);
       navigate(postAuthPath(u));
-    } catch {
-      setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      const arabicDetail =
+        typeof detail === "string" && /[\u0600-\u06FF]/.test(detail) ? detail : "";
+      if (!err?.response) {
+        setError("تعذّر الاتصال بالسيرفر. انتظر قليلاً ثم أعد المحاولة.");
+      } else if (arabicDetail) {
+        setError(arabicDetail);
+      } else {
+        setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+      }
     } finally {
       setBusy(false);
     }

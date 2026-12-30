@@ -78,3 +78,38 @@ class SessionLifetimeTests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {second.data['access']}")
         me_new = self.client.get("/api/auth/me/")
         self.assertEqual(me_new.status_code, 200, me_new.data)
+
+    def test_second_login_invalidates_prior_refresh(self):
+        """Old refresh must not mint a new access token after another login."""
+        first = self.client.post(
+            "/api/auth/login/",
+            {"email": "session-life@test.local", "password": "Passw0rd!"},
+            format="json",
+        )
+        self.assertEqual(first.status_code, 200, first.data)
+
+        second = self.client.post(
+            "/api/auth/login/",
+            {"email": "session-life@test.local", "password": "Passw0rd!"},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 200, second.data)
+
+        stale = self.client.post(
+            "/api/auth/refresh/",
+            {"refresh": first.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(stale.status_code, 401, stale.data)
+
+        current = self.client.post(
+            "/api/auth/refresh/",
+            {"refresh": second.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(current.status_code, 200, current.data)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {current.data['access']}"
+        )
+        me = self.client.get("/api/auth/me/")
+        self.assertEqual(me.status_code, 200, me.data)
