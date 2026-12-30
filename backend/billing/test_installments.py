@@ -70,6 +70,30 @@ class InstallmentPathTests(TestCase):
         self.assertEqual(row.status, InstallmentInvoice.Status.PAID)
         self.assertGreaterEqual(sub.days_remaining, 30)
 
+        from billing.trial import billing_payload
+
+        summary = billing_payload(self.student)["payment_summary"]
+        self.assertTrue(summary["paid"])
+        self.assertEqual(summary["kind"], "installments")
+        self.assertEqual(summary["label"], "دفع القسط 1")
+        self.assertEqual(summary["paid_installments"], [1])
+
+        self.client.force_authenticate(user=self.admin)
+        accounts = self.client.get("/api/admin/accounts/")
+        self.assertEqual(accounts.status_code, 200, accounts.data)
+        row_admin = next(s for s in accounts.data["students"] if s["id"] == self.student.id)
+        self.assertEqual(row_admin["billing"]["payment_summary"]["label"], "دفع القسط 1")
+
+        payments = self.client.get("/api/admin/payments/")
+        self.assertEqual(payments.status_code, 200, payments.data)
+        paid_rows = [
+            p
+            for p in (payments.data.get("results") or payments.data)
+            if p["student"] == self.student.id and p["method"] == "stripe"
+        ]
+        self.assertEqual(paid_rows[0]["payment_label"], "القسط 1")
+        self.assertEqual(paid_rows[0]["amount"], "330.00")
+
     def test_overdue_installment_2_freezes_unlocks(self):
         profile, _ = activate_free_trial(
             student=self.student,

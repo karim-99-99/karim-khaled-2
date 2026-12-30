@@ -48,6 +48,43 @@ def _riyadh_day_end_exclusive_utc(day: date_cls) -> datetime:
     )
 
 
+def payment_summary(installments: list, offers: list) -> dict:
+    """Admin-facing paid status: full cash, or which installments were paid."""
+    full = any(
+        offer.get("kind") == "full_cash" and offer.get("status") == "paid"
+        for offer in offers or []
+    )
+    paid_numbers = [
+        row.get("number")
+        for row in installments or []
+        if row.get("status") == "paid" and row.get("number")
+    ]
+    if full:
+        return {
+            "paid": True,
+            "kind": "full",
+            "label": "سداد كامل",
+            "paid_installments": paid_numbers,
+        }
+    if paid_numbers:
+        if len(paid_numbers) == 1:
+            label = f"دفع القسط {paid_numbers[0]}"
+        else:
+            label = "دفع الأقساط " + " و ".join(str(n) for n in paid_numbers)
+        return {
+            "paid": True,
+            "kind": "installments",
+            "label": label,
+            "paid_installments": paid_numbers,
+        }
+    return {
+        "paid": False,
+        "kind": "none",
+        "label": "لم يدفع",
+        "paid_installments": [],
+    }
+
+
 def billing_payload(user) -> dict | None:
     """Safe public/admin summary of a student's billing profile."""
     if user is None or not getattr(user, "is_student", False):
@@ -60,6 +97,7 @@ def billing_payload(user) -> dict | None:
     if profile is None:
         from billing.manual_offers import offers_payload
 
+        offers = offers_payload(user)
         return {
             "exists": False,
             "billing_mode": None,
@@ -83,7 +121,8 @@ def billing_payload(user) -> dict | None:
             "installment_3_paid": False,
             "content_unlock_frozen": False,
             "installments": [],
-            "offers": offers_payload(user),
+            "offers": offers,
+            "payment_summary": payment_summary([], offers),
             "pay_url": "",
             "next_installment": None,
             "telegram_text": TRIAL_TELEGRAM_TEXT,
@@ -108,6 +147,7 @@ def billing_payload(user) -> dict | None:
         remind = now >= (profile.trial_ends_at - timedelta(days=2))
 
     installments = installment_rows_payload(profile)
+    offers = offers_payload(user)
     open_pay = next(
         (
             r
@@ -166,7 +206,8 @@ def billing_payload(user) -> dict | None:
         if profile.content_unlock_frozen_at
         else None,
         "installments": installments,
-        "offers": offers_payload(user),
+        "offers": offers,
+        "payment_summary": payment_summary(installments, offers),
         "pay_url": (open_pay or next_due or {}).get("hosted_invoice_url") or "",
         "next_installment": next_due,
         "telegram_text": TRIAL_TELEGRAM_TEXT,
