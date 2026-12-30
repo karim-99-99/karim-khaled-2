@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { homePath } from "../auth/postAuth";
 import { teachableSubjectIds, teacherManageSubjectPath } from "../auth/teacherScope";
 import client from "../api/client";
 import SiteFooter from "./SiteFooter";
@@ -242,7 +243,7 @@ export default function Layout() {
     >
       <header className="app-header">
         <NavLink
-          to="/"
+          to={homePath(user)}
           className="logo"
           onClick={() => {
             unlockSubjectTheme();
@@ -291,7 +292,7 @@ export default function Layout() {
             </>
           ) : (
             <>
-              <NavLink to="/" end onClick={() => setMenuOpen(false)}>
+              <NavLink to={homePath(user)} end onClick={() => setMenuOpen(false)}>
                 الرئيسية
               </NavLink>
               {!(user?.role === "student" && user?.is_silver) && user?.role === "student" && (

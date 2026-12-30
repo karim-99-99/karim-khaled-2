@@ -97,7 +97,7 @@ function TrialActivateFields({
             if (!e.target.checked) setExceptionKind("");
           }}
         />
-        توجد ملاحظات (مانوال)
+        توجد ملاحظات
       </label>
       {hasNotes ? (
         <>
@@ -1470,7 +1470,7 @@ function ManualBillingModal({ student, onDone }) {
       setMsg(
         data.pay_url
           ? "تم إنشاء العرض وفتح رابط الدفع"
-          : "تم إنشاء العرض (أضف مفاتيح Stripe لفتح الرابط)"
+          : "تم إنشاء العرض. رابط الدفع يظهر بعد ربط بوابة الدفع."
       );
       if (data.billing?.offers) setOffers(data.billing.offers);
       else if (data.offer_id) {
@@ -1540,7 +1540,7 @@ function ManualBillingModal({ student, onDone }) {
         {tab === "custom" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>
-              مسار C: ثلاثة تواريخ استحقاق مخصصة (مع مبالغ اختيارية).
+              ثلاثة تواريخ استحقاق مخصصة (مع مبالغ اختيارية).
             </p>
             {[
               [1, due1, setDue1, amount1, setAmount1],
@@ -1574,7 +1574,7 @@ function ManualBillingModal({ student, onDone }) {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>
-              مسارات B / D–G: سداد كامل أو عرض لمرة واحدة.
+              سداد كامل أو عرض لمرة واحدة.
             </p>
             <select className="form-control" value={kind} onChange={(e) => setKind(e.target.value)}>
               {TRIAL_EXCEPTION_OPTIONS.filter((o) => o.id !== "custom_dates").map((o) => (

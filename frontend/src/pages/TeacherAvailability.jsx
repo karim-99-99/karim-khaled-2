@@ -162,6 +162,9 @@ export default function TeacherAvailability() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [period, setPeriod] = useState({ weekday: 5, start_time: "16:00", end_time: "17:00" });
   const dragRef = useRef(null);
   const [draft, setDraft] = useState(null);
 
@@ -172,6 +175,7 @@ export default function TeacherAvailability() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadFailed(false);
     client
       .get("/teacher/availability/", { params: { week: isoDate(week) } })
       .then((res) => {
@@ -193,8 +197,8 @@ export default function TeacherAvailability() {
       })
       .catch(() => {
         if (!cancelled) {
-          setSlots([]);
-          setClosed([]);
+          setLoadFailed(true);
+          setErr("تعذّر تحميل مواعيدك");
         }
       })
       .finally(() => {
@@ -203,10 +207,10 @@ export default function TeacherAvailability() {
     return () => {
       cancelled = true;
     };
-  }, [week]);
+  }, [week, reloadKey]);
 
   const badSlots = useMemo(() => slots.filter(isBad), [slots]);
-  const canSave = badSlots.length === 0 && !busy;
+  const canSave = badSlots.length === 0 && !busy && !loading && !loadFailed;
   const totalHours = useMemo(
     () => slots.reduce((sum, s) => sum + Math.max(0, hoursOf(s)), 0),
     [slots],
@@ -440,9 +444,67 @@ export default function TeacherAvailability() {
 
       {msg && <div className="banner-ok">{msg}</div>}
       {err && <div className="banner-err">{err}</div>}
+      {loadFailed && (
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReloadKey((n) => n + 1)}>
+          إعادة المحاولة
+        </button>
+      )}
       {loading && <div className="spinner">جاري التحميل…</div>}
 
-      {!loading && (
+      {!loading && !loadFailed && (
+        <div className="card" style={{ padding: 16, marginBottom: 14 }}>
+          <h2 style={{ fontSize: 18, marginTop: 0 }}>إضافة فترة</h2>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+            <label>
+              اليوم
+              <select
+                value={period.weekday}
+                onChange={(e) => setPeriod({ ...period, weekday: Number(e.target.value) })}
+              >
+                {DAY_COLS.map((d) => (
+                  <option key={d.weekday} value={d.weekday}>{d.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              من الساعة
+              <input type="time" value={period.start_time} onChange={(e) => setPeriod({ ...period, start_time: e.target.value })} />
+            </label>
+            <label>
+              لحد الساعة
+              <input type="time" value={period.end_time} onChange={(e) => setPeriod({ ...period, end_time: e.target.value })} />
+            </label>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setSlots((prev) =>
+                  normalizeSlots([
+                    ...prev,
+                    { id: uid(), weekday: period.weekday, start_time: period.start_time, end_time: period.end_time },
+                  ]).map((s) => ({ ...s, id: s.id || uid() })),
+                );
+              }}
+            >
+              إضافة فترة
+            </button>
+          </div>
+          <ul style={{ marginTop: 12 }}>
+            {slots.map((s) => (
+              <li key={s.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
+                <span>
+                  {(DAY_COLS.find((d) => d.weekday === s.weekday) || {}).label} {s.start_time} – {s.end_time}
+                </span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSlots((prev) => prev.filter((row) => row.id !== s.id))}>
+                  حذف
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!loading && !loadFailed && (
         <div className="lay">
           <div className="card">
             <div className="card-h">

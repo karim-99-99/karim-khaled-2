@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { filterSubjectsForUser } from "../auth/teacherScope";
@@ -31,6 +31,8 @@ export default function Home() {
   const isGold = Boolean(user?.is_gold) || isTeacher || isAdmin;
   const isSilver = Boolean(user?.is_silver);
   const showMarketing = !user || (user.role === "student" && !user.has_active_subscription);
+  if (user?.role === "teacher") return <Navigate to="/teacher" replace />;
+  if (user?.role === "admin") return <Navigate to="/admin" replace />;
   const showStudentDash = isSubscribed;
   const showGoldHome = isSubscribed && isGold && !isSilver;
 

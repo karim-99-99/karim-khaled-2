@@ -53,15 +53,22 @@ export default function TeacherPanel() {
   const [remindMsg, setRemindMsg] = useState("");
   const [tick, setTick] = useState(0);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError("");
+  const load = useCallback((soft = false) => {
+    if (!soft) setLoading(true);
+    if (!soft) setError("");
     client
       .get("/teacher/home/")
-      .then((res) => setData(res.data))
+      .then((res) => {
+        setData(res.data);
+        setError("");
+      })
       .catch((e) => {
-        setError(e.response?.data?.detail || "تعذّر تحميل رئيسية المدرس");
-        setData(null);
+        setError(
+          soft
+            ? "تعذّر التحديث، نحاول مرة أخرى"
+            : e.response?.data?.detail || "تعذّر تحميل رئيسية المدرس",
+        );
+        if (!soft) setData(null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -77,7 +84,7 @@ export default function TeacherPanel() {
 
   // Soft refresh every 30s so live/join state stays current
   useEffect(() => {
-    const id = window.setInterval(load, 30000);
+    const id = window.setInterval(() => load(true), 30000);
     return () => window.clearInterval(id);
   }, [load]);
 
@@ -472,7 +479,7 @@ export default function TeacherPanel() {
           <p className="empty">لا طلاب في هذا الفلتر.</p>
         )}
         <p className="mut sm" style={{ marginTop: 14 }}>
-          &quot;تذكير&quot; = رسالة تليجرام لولي الأمر بالمهام المتأخرة (مهمة 33).
+          &quot;تذكير&quot; = رسالة تليجرام لولي الأمر بالمهام المتأخرة.
         </p>
       </div>
     </div>

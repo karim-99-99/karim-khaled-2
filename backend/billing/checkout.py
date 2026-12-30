@@ -91,7 +91,7 @@ def resolve_charge(user, pay_kind: str, diamond_offer=None) -> dict:
 
 def start_checkout(request, user, pay_kind: str, diamond_offer=None) -> CheckoutAttempt:
     if not stripe_configured():
-        raise CheckoutError("الدفع غير مربوط بعد. أضف مفاتيح Stripe التجريبية.", 503)
+        raise CheckoutError("الدفع غير متاح الآن. حاول بعد قليل.", 503)
     from billing.models import StudentBillingProfile
     from billing.plan_engine import sync_unlocked_installments
 

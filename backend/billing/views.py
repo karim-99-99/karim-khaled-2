@@ -516,7 +516,7 @@ def open_my_installment(request):
     if profile.billing_mode != StudentBillingProfile.BillingMode.COHORT_AUTO:
         return Response(
             {
-                "detail": "حسابك على المسار المانوال — تواصل مع الإدارة لرابط الدفع",
+                "detail": "حسابك عليه ملاحظات من الإدارة — تواصل معهم لرابط الدفع",
             },
             status=status.HTTP_400_BAD_REQUEST,
         )

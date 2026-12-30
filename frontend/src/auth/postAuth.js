@@ -8,8 +8,16 @@ export function needsTrialActivation(user) {
 }
 
 export function postAuthPath(user) {
+  if (user?.role === "teacher") return "/teacher";
+  if (user?.role === "admin") return "/admin";
   if (user?.role === "student" && user.profile_complete === false) {
     return "/complete-profile";
   }
   return needsTrialActivation(user) ? "/activate" : "/";
+}
+
+export function homePath(user) {
+  if (user?.role === "teacher") return "/teacher";
+  if (user?.role === "admin") return "/admin";
+  return "/";
 }
