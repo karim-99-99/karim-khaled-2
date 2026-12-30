@@ -27,8 +27,9 @@ export default function CompleteProfile() {
   const parts = String(user?.full_name || "").trim().split(/\s+/);
   const [form, setForm] = useState({
     first_name: parts[0] || "",
-    last_name: parts.slice(1).join(" "),
-    phone: "",
+    middle_name: parts.length >= 3 ? parts[1] : "",
+    last_name: parts.length >= 3 ? parts.slice(2).join(" ") : parts.slice(1).join(" "),
+    phone: user?.phone || "",
     guardian_phone: "",
     region: user?.region || "",
     city: user?.city || "",
@@ -79,6 +80,10 @@ export default function CompleteProfile() {
             <div className="form-group">
               <label>الاسم الأول *</label>
               <input className="form-control" value={form.first_name} onChange={(e) => set("first_name", e.target.value)} required />
+            </div>
+            <div className="form-group">
+              <label>الاسم الأوسط *</label>
+              <input className="form-control" value={form.middle_name} onChange={(e) => set("middle_name", e.target.value)} required />
             </div>
             <div className="form-group">
               <label>اسم العائلة *</label>

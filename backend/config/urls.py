@@ -98,6 +98,7 @@ from catalog.views import (
     LessonSectionViewSet,
     LessonViewSet,
     SubjectViewSet,
+    admin_lesson_board,
     admin_lesson_unlocks,
 )
 from core.views import (
@@ -188,6 +189,7 @@ api_patterns = [
     path("admin/users/<int:user_id>/set-password/", set_user_password),
     path("admin/users/<int:user_id>/delete/", delete_user),
     path("admin/lesson-unlocks/", admin_lesson_unlocks),
+    path("admin/lesson-board/", admin_lesson_board),
     path("admin/users/<int:user_id>/grant-subscription/", admin_grant_subscription),
     path("admin/users/<int:user_id>/activate-trial/", admin_activate_trial),
     path("admin/users/<int:user_id>/cancel-trial/", admin_cancel_trial),

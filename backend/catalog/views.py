@@ -336,33 +336,115 @@ def admin_lesson_unlocks(request):
         return Response({"deleted": deleted})
 
     student_id = request.data.get("student_id")
+    group_id = request.data.get("group_id")
     lesson_id = request.data.get("lesson_id")
     note = (request.data.get("note") or "").strip()[:200]
-    if not student_id or not lesson_id:
+    if not lesson_id or (not student_id and not group_id):
         return Response(
-            {"detail": "student_id و lesson_id مطلوبان"},
+            {"detail": "lesson_id وطالب أو مجموعة مطلوبان"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     from accounts.models import User
+    from core.access import student_subject_allowed
+    from core.plans import is_gold_student
+    from groups.models import GroupStudent
 
-    student = User.objects.filter(id=student_id, role=User.Role.STUDENT).first()
-    lesson = Lesson.objects.filter(id=lesson_id, is_archived=False).first()
-    if not student or not lesson:
-        return Response(
-            {"detail": "طالب أو درس غير موجود"}, status=status.HTTP_404_NOT_FOUND
+    lesson = Lesson.objects.filter(id=lesson_id, is_archived=False).select_related("subject").first()
+    if not lesson:
+        return Response({"detail": "طالب أو درس غير موجود"}, status=status.HTTP_404_NOT_FOUND)
+    if group_id:
+        students = [
+            link.student
+            for link in GroupStudent.objects.filter(group_id=group_id).select_related("student")
+            if link.student.role == User.Role.STUDENT and is_gold_student(link.student)
+        ]
+        if not students:
+            return Response({"detail": "لا يوجد في المجموعة طالب اشتراكه مفعّل"}, status=400)
+    else:
+        student = User.objects.filter(id=student_id, role=User.Role.STUDENT).first()
+        if not student:
+            return Response({"detail": "طالب أو درس غير موجود"}, status=status.HTTP_404_NOT_FOUND)
+        if not is_gold_student(student):
+            return Response({"detail": "فتح الدروس للمشترك فقط"}, status=400)
+        students = [student]
+    opened = []
+    for student in students:
+        if not student_subject_allowed(student, lesson.subject):
+            if not group_id:
+                return Response({"detail": "المادة ليست ضمن خطة الطالب"}, status=400)
+            continue
+        LessonManualUnlock.objects.update_or_create(
+            student=student,
+            lesson=lesson,
+            defaults={"unlocked_by": request.user, "note": note},
         )
-    row, created = LessonManualUnlock.objects.update_or_create(
-        student=student,
-        lesson=lesson,
-        defaults={"unlocked_by": request.user, "note": note},
-    )
+        opened.append(student.id)
+    if not opened:
+        return Response({"detail": "المادة ليست ضمن خطة الطالب"}, status=400)
+    student = students[0]
+    row = LessonManualUnlock.objects.get(student=student, lesson=lesson)
+    created = True
     return Response(
         {
             "id": row.id,
             "created": created,
             "student_id": student.id,
             "lesson_id": lesson.id,
-            "detail": "تم فتح الدرس للطالب",
+            "detail": "تم فتح الدرس للطالب" if len(opened) == 1 else f"تم فتح الدرس لـ {len(opened)} طلاب",
+            "opened": opened,
         },
         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
     )
+
+
+@api_view(["GET"])
+def admin_lesson_board(request):
+    if not request.user.is_admin_role:
+        return Response({"detail": "المدير فقط"}, status=status.HTTP_403_FORBIDDEN)
+    from accounts.models import User
+    from core.access import student_subject_allowed
+    from core.time_rules import RIYADH, is_lesson_unlocked, to_riyadh
+    from groups.models import GroupStudent
+    from scheduling.models import Session
+
+    subject = Subject.objects.filter(id=request.query_params.get("subject_id")).first()
+    if not subject:
+        return Response({"detail": "اختر المادة"}, status=400)
+    student = None
+    group_id = request.query_params.get("group_id")
+    if request.query_params.get("student_id"):
+        student = User.objects.filter(id=request.query_params.get("student_id"), role=User.Role.STUDENT).first()
+        if not student:
+            return Response({"detail": "الطالب غير موجود"}, status=404)
+        if not student_subject_allowed(student, subject):
+            return Response({"detail": "المادة ليست ضمن خطة الطالب", "lessons": []}, status=400)
+    lessons = []
+    for lesson in Lesson.objects.filter(subject=subject, is_archived=False).order_by("order_number", "id"):
+        state = "لم يُحدد موعده"
+        opened = False
+        if student:
+            opened = is_lesson_unlocked(student, lesson)
+            manual = LessonManualUnlock.objects.filter(student=student, lesson=lesson).exists()
+            if manual:
+                state = "فتحته قبل موعده"
+            elif opened:
+                state = "مفتوح في موعده"
+            else:
+                session = Session.objects.filter(lesson=lesson, group_id__in=GroupStudent.objects.filter(student=student).values("group_id")).order_by("start_time").first()
+                if session:
+                    local = to_riyadh(session.start_time) or session.start_time
+                    months = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
+                    state = f"يفتح لوحده يوم {local.day} {months[local.month - 1]}"
+        elif group_id:
+            members = list(GroupStudent.objects.filter(group_id=group_id).values_list("student_id", flat=True))
+            open_count = sum(1 for sid in members if is_lesson_unlocked(User.objects.get(id=sid), lesson))
+            opened = bool(members) and open_count == len(members)
+            state = "مفتوح للمجموعة كلها" if opened else f"مفتوح لـ {open_count} من {len(members)}"
+        lessons.append({
+            "id": lesson.id,
+            "order_number": lesson.order_number,
+            "title": lesson.title,
+            "open": opened,
+            "state": state,
+        })
+    return Response({"lessons": lessons})

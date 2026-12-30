@@ -27,6 +27,7 @@ export default function Register() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     first_name: "",
+    middle_name: "",
     last_name: "",
     phone: "",
     guardian_phone: "",
@@ -70,8 +71,9 @@ export default function Register() {
     try {
       const payload = {
         first_name: form.first_name,
+        middle_name: form.middle_name,
         last_name: form.last_name,
-        full_name: `${form.first_name} ${form.last_name}`.trim(),
+        full_name: `${form.first_name} ${form.middle_name} ${form.last_name}`.trim(),
         phone: form.phone,
         guardian_phone: form.guardian_phone || "",
         region: form.region,
@@ -161,6 +163,15 @@ export default function Register() {
                 className="form-control"
                 value={form.first_name}
                 onChange={(e) => set("first_name", e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label>الاسم الأوسط *</label>
+              <input
+                className="form-control"
+                value={form.middle_name}
+                onChange={(e) => set("middle_name", e.target.value)}
                 required
               />
             </div>

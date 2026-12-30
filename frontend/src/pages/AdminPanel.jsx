@@ -526,6 +526,7 @@ function ParentReportsTab() {
                     ) : null}
                   </div>
                 </div>
+                <p style={{ marginTop: 10 }}>جوال ولي الأمر: <bdi dir="ltr">{selected.guardian_phone || "غير مسجل"}</bdi></p>
                 {(linkInfo.links || []).length === 0 && (
                   <p style={{ color: "var(--text-muted)", marginBottom: 0, marginTop: 10 }}>لا أولياء مربوطين</p>
                 )}

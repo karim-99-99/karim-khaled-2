@@ -209,7 +209,7 @@ class FreeTrialActivationTests(TestCase):
         res = self.client.post(
             "/api/auth/register/",
             {
-                "full_name": "طالب جديد",
+                "full_name": "طالب جديد للتجربة",
                 "phone": "0500000099",
                 "email": "new-signup@test.local",
                 "password": "Passw0rd!",

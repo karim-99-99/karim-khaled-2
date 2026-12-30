@@ -20,7 +20,7 @@ const RAIL = [
   ["/admin/panel?tab=follow", "المتابعة", false],
   ["/admin/panel?tab=groups", "المجموعات", true],
   ["/admin/panel?tab=schedule", "جدول الحصص", true],
-  ["/admin/panel?tab=unlocks", "فتح الدروس", false],
+  ["/admin/lessons", "فتح الدروس", false],
   ["/admin/panel?tab=payments", "المدفوعات", true],
   ["/admin/panel?tab=subs", "الاشتراكات", false],
   ["/admin/panel?tab=parent-reports", "تقارير الأولياء", false],

@@ -36,6 +36,7 @@ const StudentReports = lazy(() => import("./pages/StudentReports"));
 const RateClass = lazy(() => import("./pages/RateClass"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 const AdminStudents = lazy(() => import("./pages/AdminStudents"));
+const AdminLessons = lazy(() => import("./pages/AdminLessons"));
 const QuestionEditor = lazy(() => import("./pages/QuestionEditor"));
 const Profile = lazy(() => import("./pages/Profile"));
 const TelegramCallback = lazy(() => import("./pages/TelegramCallback"));
@@ -110,6 +111,7 @@ export default function App() {
           <Route path="/admin/students" element={<RequireRole roles={["admin"]}><AdminStudents /></RequireRole>} />
           <Route path="/admin/students/:studentId" element={<RequireRole roles={["admin"]}><AdminStudents /></RequireRole>} />
           <Route path="/admin/panel" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
+          <Route path="/admin/lessons" element={<RequireRole roles={["admin"]}><AdminLessons /></RequireRole>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

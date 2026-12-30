@@ -17,6 +17,7 @@ def complete_profile(request):
         return Response({"detail": "إكمال البيانات للطلبة فقط"}, status=status.HTTP_403_FORBIDDEN)
 
     first = str(request.data.get("first_name") or "").strip()
+    middle = str(request.data.get("middle_name") or "").strip()
     last = str(request.data.get("last_name") or "").strip()
     phone = str(request.data.get("phone") or "").strip()
     region = str(request.data.get("region") or "").strip()
@@ -30,6 +31,8 @@ def complete_profile(request):
     errors = {}
     if not first:
         errors["first_name"] = "الاسم الأول مطلوب"
+    if not middle:
+        errors["middle_name"] = "الاسم الأوسط مطلوب"
     if not last:
         errors["last_name"] = "اسم العائلة مطلوب"
     if not phone:
@@ -66,7 +69,7 @@ def complete_profile(request):
             )
         guardian_value = to_e164(guardian) or guardian_norm
 
-    user.full_name = f"{first} {last}".strip()
+    user.full_name = f"{first} {middle} {last}".strip()
     user.phone = to_e164(phone) or normalized
     user.region = region
     user.city = city

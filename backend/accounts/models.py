@@ -130,10 +130,12 @@ class User(AbstractUser):
     def profile_complete(self):
         if not self.is_student:
             return True
+        name_parts = [part for part in (self.full_name or "").split() if part]
+        if len(name_parts) < 3:
+            return False
         # Email signup already collects these fields. Telegram signup does not.
         if not self.telegram_id:
             return True
-        name_parts = [part for part in (self.full_name or "").split() if part]
         required = (
             len(name_parts) >= 2
             and bool((self.phone or "").strip())

@@ -165,6 +165,7 @@ class ChangePasswordSerializer(serializers.Serializer):
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
     first_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    middle_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     last_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     guardian_phone = serializers.CharField(
         required=False, allow_blank=True, default=""
@@ -175,6 +176,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         fields = [
             "full_name",
             "first_name",
+            "middle_name",
             "last_name",
             "phone",
             "guardian_phone",
@@ -236,12 +238,16 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         first = (attrs.pop("first_name", "") or "").strip()
+        middle = (attrs.pop("middle_name", "") or "").strip()
         last = (attrs.pop("last_name", "") or "").strip()
         full = (attrs.get("full_name") or "").strip()
-        if first or last:
-            attrs["full_name"] = f"{first} {last}".strip()
+        if first or middle or last:
+            attrs["full_name"] = " ".join(part for part in (first, middle, last) if part)
         elif not full:
             raise serializers.ValidationError({"full_name": "الاسم مطلوب"})
+        parts = [part for part in (attrs.get("full_name") or "").split() if part]
+        if len(parts) < 3:
+            raise serializers.ValidationError({"full_name": "الاسم الثلاثي مطلوب"})
         return attrs
 
     def create(self, validated_data):
