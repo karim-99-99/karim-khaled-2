@@ -87,9 +87,11 @@ function apiError(err) {
   const start = data.start_time;
   if (Array.isArray(start)) return start[0];
   if (typeof start === "string") return start;
+  if (Array.isArray(data) && data.length) return data[0];
   if (typeof data.detail === "string") return data.detail;
+  if (Array.isArray(data.detail) && data.detail.length) return data.detail[0];
   if (data.lesson) return Array.isArray(data.lesson) ? data.lesson[0] : data.lesson;
-  return "تعذّر حفظ الحصة";
+  return "تعذّر تنفيذ الطلب";
 }
 
 export default function AdminWeekGrid() {
@@ -112,6 +114,7 @@ export default function AdminWeekGrid() {
   const [repeat, setRepeat] = useState(false);
   const [msg, setMsg] = useState("");
   const [bad, setBad] = useState("");
+  const [clearAsk, setClearAsk] = useState(false);
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 899);
 
   const group = groups.find((g) => String(g.id) === String(groupId));
@@ -150,10 +153,11 @@ export default function AdminWeekGrid() {
         setSlots(res.data?.slots || []);
         setClosed(res.data?.closed || []);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
           setSlots([]);
           setClosed([]);
+          setBad(apiError(err));
         }
       });
     return () => {
@@ -319,12 +323,79 @@ export default function AdminWeekGrid() {
     try {
       await client.delete(`/sessions/${id}/`);
       setMsg("تم حذف الحصة");
+      setBad("");
       setInfo(null);
       setPick(null);
       load();
     } catch (err) {
       setBad(apiError(err));
+      setMsg("");
     }
+  }
+
+  function clockValue(mins) {
+    return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}:00`;
+  }
+
+  async function closePicked() {
+    if (!teacherId || !pick) return;
+    try {
+      const current = await client.get("/admin/closed-windows/", { params: { teacher: teacherId, week } });
+      const slotsNow = (current.data.slots || []).map((row) => ({
+        weekday: row.weekday,
+        start_time: row.start_time,
+        end_time: row.end_time,
+      }));
+      slotsNow.push({
+        weekday: pythonWeekday(pick.date),
+        start_time: clockValue(pick.minutes),
+        end_time: clockValue(pick.minutes + duration),
+      });
+      await client.put("/admin/closed-windows/", { teacher: teacherId, week, slots: slotsNow });
+      setMsg("تم إغلاق الوقت");
+      setBad("");
+      setPick(null);
+      load();
+    } catch (err) {
+      setBad(apiError(err));
+      setMsg("");
+    }
+  }
+
+  async function clearClosed() {
+    if (!teacherId) return;
+    if (!clearAsk) {
+      setClearAsk(true);
+      setMsg("مسح الإغلاق هيمسح كل الأوقات المقفولة للأسبوع ده. اضغط مرة ثانية للتأكيد.");
+      return;
+    }
+    try {
+      await client.put("/admin/closed-windows/", { teacher: teacherId, week, slots: [] });
+      setClearAsk(false);
+      setMsg("تم مسح الإغلاق");
+      setBad("");
+      load();
+    } catch (err) {
+      setBad(apiError(err));
+      setMsg("");
+    }
+  }
+
+  async function deleteVisible() {
+    const visible = sessions.filter((row) => String(row.group) === String(groupId) && days.includes(riyadhParts(row.start_time).date));
+    let deleted = 0;
+    let lastError = "";
+    for (const row of visible) {
+      try {
+        await client.delete(`/sessions/${row.id}/`);
+        deleted += 1;
+      } catch (err) {
+        lastError = apiError(err);
+      }
+    }
+    setMsg(`اتحذف ${deleted} من ${visible.length}`);
+    setBad(deleted === visible.length ? "" : lastError || "بعض الحصص ما اتحذفتش");
+    load();
   }
 
   const hours = [];
@@ -391,6 +462,12 @@ export default function AdminWeekGrid() {
         <b>{dateLabel(days[0])} إلى {dateLabel(days[6])} {days[6].slice(0, 4)}</b>
         <button type="button" className="ar" aria-label="الأسبوع التالي" onClick={() => setWeek(addDays(week, 7))}>‹</button>
         <button type="button" className="btn sec" onClick={() => { setWeek(saturdayOf(today)); setDay(today); }}>هذا الأسبوع</button>
+        {teacherId ? (
+          <button type="button" className="btn sec" onClick={clearClosed}>{clearAsk ? "اضغط مرة ثانية لمسح الإغلاق" : "مسح الإغلاق"}</button>
+        ) : null}
+        {groupId ? (
+          <button type="button" className="btn sec" onClick={deleteVisible}>حذف الحصص الظاهرة</button>
+        ) : null}
         {subjectId ? (
           <div className="lg">
             <span><i className="k-free" />متاح</span>
@@ -503,10 +580,21 @@ export default function AdminWeekGrid() {
                 }
                 if (seg.kind === "past") return <div key={`past-${date}-${seg.a}`} className="bk past" style={style} />;
                 return (
-                  <div key={`shut-${date}-${seg.a}`} className="bk shut" style={style}>
+                  <button
+                    key={`shut-${date}-${seg.a}`}
+                    type="button"
+                    className="bk shut"
+                    style={style}
+                    onClick={() => {
+                      setInfo(null);
+                      setBad("");
+                      setPick({ date, minutes: seg.a, closeOnly: true });
+                      setDay(date);
+                    }}
+                  >
                     <b>مقفول</b>
                     {seg.b - seg.a >= 60 ? <span>{seg.label}</span> : null}
-                  </div>
+                  </button>
                 );
               })}
             </section>
@@ -519,6 +607,7 @@ export default function AdminWeekGrid() {
               <h2>{sessionState(info) === "live" ? "حصة مباشرة الآن" : "حصة منتهية"}</h2>
               <p className="note">{info.subject_name} · {info.lesson_title || info.title}</p>
               <p className="note">لا يمكن تعديلها أو حذفها.</p>
+              <button type="button" className="btn red w" onClick={() => removeSession(info.id)}>حذف الحصة</button>
             </>
           ) : !subjectId ? (
             <>
@@ -567,7 +656,8 @@ export default function AdminWeekGrid() {
                   <span>كرّر الموعد كل أسبوع لباقي الدروس</span>
                 </label>
               ) : null}
-              <button type="button" className="btn w" onClick={save}>{pick.id ? "حفظ الموعد" : "إضافة الحصة"}</button>
+              {!pick.closeOnly ? <button type="button" className="btn w" onClick={save}>{pick.id ? "حفظ الموعد" : "إضافة الحصة"}</button> : null}
+              {!pick.id ? <button type="button" className="btn sec w" onClick={closePicked}>إغلاق هذا الوقت</button> : null}
               {pick.id ? <button type="button" className="btn red w" onClick={() => removeSession(pick.id)}>حذف الحصة</button> : null}
               <button type="button" className="btn sec w" onClick={() => setPick(null)}>إلغاء</button>
             </>

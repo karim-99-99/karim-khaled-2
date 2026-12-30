@@ -869,6 +869,9 @@ def admin_closed_windows(request):
             return Response({"detail": "وقت غير صالح"}, status=400)
         if weekday < 0 or weekday > 6 or not start or not end or end <= start:
             return Response({"detail": "وقت غير صالح"}, status=400)
+        for prev in cleaned:
+            if prev["weekday"] == weekday and start < prev["end_time"] and end > prev["start_time"]:
+                return Response({"detail": "الوقت ده مقفول قبل كده"}, status=400)
         cleaned.append({"weekday": weekday, "start_time": start, "end_time": end})
 
     with transaction.atomic():
