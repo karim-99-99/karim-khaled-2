@@ -35,6 +35,7 @@ export default function RateClass() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [delivery, setDelivery] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -93,7 +94,7 @@ export default function RateClass() {
     return rows;
   }, [rows, filter]);
 
-  const visible = showAll ? filtered : filtered.slice(0, 5);
+  const visible = filtered;
   const hidden = Math.max(0, filtered.length - 5);
 
   function patchRow(studentId, patch) {
@@ -152,6 +153,7 @@ export default function RateClass() {
       const res = await client.post(`/sessions/${sessionId}/rate/`, {
         ...body(),
         resend_reports: resend,
+        confirmed: true,
       });
       setData(res.data);
       setDelivery(res.data.delivery || null);
@@ -319,11 +321,6 @@ export default function RateClass() {
             </div>
           );
         })}
-        {!showAll && hidden > 0 && (
-          <button type="button" className="more" onClick={() => setShowAll(true)}>
-            عرض {hidden} طلاب آخرين ⌄
-          </button>
-        )}
       </div>
 
       <div className="card">
@@ -347,11 +344,39 @@ export default function RateClass() {
           <button type="button" className="btn ghost" disabled={busy} onClick={saveDraft}>
             حفظ كمسودة
           </button>
-          <button type="button" className="btn brand" disabled={busy} onClick={() => saveFinal(false)}>
+          <button type="button" className="btn brand" disabled={busy} onClick={() => setConfirmOpen(true)}>
             حفظ التقييم ✓
           </button>
         </div>
       </div>
+
+      {confirmOpen && (
+        <div className="card" style={{ padding: 16, marginTop: 12 }}>
+          <p>
+            سيُرسل التقرير إلى أولياء أمور {rows.filter((r) => r.has_parent).length} طلاب.
+            {rows.filter((r) => !r.stars).length
+              ? ` لم تقيّم ${rows.filter((r) => !r.stars).length}: ${rows
+                  .filter((r) => !r.stars)
+                  .map((r) => r.full_name)
+                  .join(" و")}`
+              : ""}
+          </p>
+          <button
+            type="button"
+            className="btn brand"
+            disabled={busy}
+            onClick={() => {
+              setConfirmOpen(false);
+              saveFinal(false);
+            }}
+          >
+            إرسال
+          </button>{" "}
+          <button type="button" className="btn ghost" onClick={() => setConfirmOpen(false)}>
+            رجوع
+          </button>
+        </div>
+      )}
 
       {delivery && (
         <div className="okbar">

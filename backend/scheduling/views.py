@@ -859,6 +859,11 @@ def session_rate(request, pk):
         return Response({**payload, "meta": meta})
 
     # POST = save (or resend)
+    if not request.data.get("resend_only") and not request.data.get("confirmed"):
+        return Response(
+            {"detail": "أكد الإرسال قبل حفظ التقييم"},
+            status=400,
+        )
     if request.data.get("resend_only"):
         rating = ClassRating.objects.filter(session=session).first()
         if not rating or rating.status != ClassRating.Status.SAVED:
