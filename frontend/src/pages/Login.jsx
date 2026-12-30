@@ -29,7 +29,8 @@ export default function Login() {
       const detail = err?.response?.data?.detail;
       const arabicDetail =
         typeof detail === "string" && /[\u0600-\u06FF]/.test(detail) ? detail : "";
-      if (!err?.response) {
+      const contentType = String(err?.response?.headers?.["content-type"] || "");
+      if (!err?.response || !contentType.includes("application/json")) {
         setError("تعذّر الاتصال بالسيرفر. انتظر قليلاً ثم أعد المحاولة.");
       } else if (arabicDetail) {
         setError(arabicDetail);
