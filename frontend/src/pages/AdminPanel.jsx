@@ -1268,6 +1268,7 @@ function AccountsTab() {
           </table>
           {trialFor ? (
             <TrialActivateModal
+              student={(data.students || []).find((row) => row.id === trialFor)}
               onClose={() => setTrialFor(null)}
               onSubmit={async (payload) => {
                 try {
@@ -1390,13 +1391,19 @@ function AccountsTab() {
   );
 }
 
-function TrialActivateModal({ onClose, onSubmit }) {
+function riyadhDay(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+}
+
+function TrialActivateModal({ student, onClose, onSubmit }) {
+  const started = Boolean(student?.billing?.trial_started_at);
   const [days, setDays] = useState(7);
-  const [startDate, setStartDate] = useState(() => localIsoDate());
-  const [endDate, setEndDate] = useState(() => addDaysIso(localIsoDate(), 6));
-  const [hasNotes, setHasNotes] = useState(false);
-  const [exceptionKind, setExceptionKind] = useState("");
-  const [notes, setNotes] = useState("");
+  const [startDate, setStartDate] = useState(() => (started ? riyadhDay(student.billing.trial_started_at) : riyadhDay(new Date().toISOString())));
+  const [endDate, setEndDate] = useState(() => (started ? riyadhDay(new Date(new Date(student.billing.trial_ends_at).getTime() - 1000).toISOString()) : addDaysIso(riyadhDay(new Date().toISOString()), 6)));
+  const [hasNotes, setHasNotes] = useState(() => Boolean(student?.billing?.has_admin_notes));
+  const [exceptionKind, setExceptionKind] = useState(() => student?.billing?.exception_kind || "");
+  const [notes, setNotes] = useState(() => student?.billing?.admin_notes || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
