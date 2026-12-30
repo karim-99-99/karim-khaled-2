@@ -36,6 +36,14 @@ function seoPlugin() {
 
 export default defineConfig({
   plugins: [react(), seoPlugin()],
+  server: {
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:8010",
+        changeOrigin: true,
+      },
+    },
+  },
   build: {
     rollupOptions: {
       output: {

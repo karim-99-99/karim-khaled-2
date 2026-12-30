@@ -1,6 +1,7 @@
 import axios from "axios";
+import { resolveApiBase } from "./apiBase";
 
-const baseURL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8010/api";
+const baseURL = resolveApiBase();
 
 // Render free tier cold-starts can take 30–60s; keep timeout high but warm the API early.
 const client = axios.create({ baseURL, timeout: 60000 });
