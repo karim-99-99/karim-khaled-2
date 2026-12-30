@@ -260,10 +260,23 @@ def admin_billing_students(request):
         if filt == "unpaid" and paid:
             continue
         nxt = unpaid[0] if unpaid else None
+        history = [
+            {
+                "id": sub.id,
+                "plan": sub.plan,
+                "start_date": sub.start_date.isoformat(),
+                "end_date": sub.end_date.isoformat(),
+                "active": sub.end_date >= billing_today(),
+            }
+            for sub in student.subscriptions.order_by("-end_date", "-id")
+        ]
+        current = next((row for row in history if row["active"]), history[0] if history else None)
         rows.append(
             {
                 "id": student.id,
                 "full_name": student.full_name,
+                "current": current,
+                "history": [row for row in history if not current or row["id"] != current["id"]],
                 "paid_count": paid_count,
                 "total_count": total_count or 3,
                 "subscription_line": (

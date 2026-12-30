@@ -2498,6 +2498,7 @@ function SubsTab() {
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(null);
   useEffect(() => {
     client.get("/admin/billing/students/").then((res) => {
       setSubs(res.data.students || []);
@@ -2515,8 +2516,12 @@ function SubsTab() {
           {subs.filter((s) => !q || String(s.full_name || "").includes(q)).slice((page - 1) * 20, page * 20).map((s) => (
             <tr key={s.id}>
               <td>{s.full_name}</td>
-              <td>{s.subscription_line || "—"}</td>
-              <td>{s.overdue ? "عليه قسط متأخر" : "—"}</td>
+              <td>{s.subscription_line || "—"}{s.current ? ` · ${s.current.plan} حتى ${s.current.end_date}` : ""}</td>
+              <td>
+                {s.overdue ? "عليه قسط متأخر" : "الحالي"}
+                {(s.history || []).length ? <button type="button" onClick={() => setOpen(open === s.id ? null : s.id)}>السجل</button> : null}
+                {open === s.id ? (s.history || []).map((row) => <div key={row.id}>{row.plan} · {row.start_date} إلى {row.end_date}</div>) : null}
+              </td>
             </tr>
           ))}
         </tbody>
