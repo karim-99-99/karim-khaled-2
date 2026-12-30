@@ -586,19 +586,23 @@ def teacher_availability(request):
     if request.method == "GET":
         rows = TeacherAvailability.objects.filter(teacher=teacher, week_start=week)
         closed = AdminClosedWindow.objects.filter(teacher=teacher, week_start=week)
+        from scheduling.locks import closed_payload_for_teacher
+
+        closed_rows = [
+            {
+                "id": row.id,
+                "weekday": row.weekday,
+                "start_time": row.start_time,
+                "end_time": row.end_time,
+            }
+            for row in closed
+        ]
+        closed_rows.extend(closed_payload_for_teacher(teacher, week))
         return Response(
             {
                 "week": week.isoformat(),
                 "slots": TeacherAvailabilitySerializer(rows, many=True).data,
-                "closed": [
-                    {
-                        "id": row.id,
-                        "weekday": row.weekday,
-                        "start_time": row.start_time,
-                        "end_time": row.end_time,
-                    }
-                    for row in closed
-                ],
+                "closed": closed_rows,
             }
         )
 
@@ -615,6 +619,17 @@ def teacher_availability(request):
     ser = TeacherAvailabilitySerializer(data=slots, many=True)
     ser.is_valid(raise_exception=True)
     merged = _merge_windows(ser.validated_data)
+    from datetime import timedelta
+
+    from scheduling.locks import teacher_slot_fully_locked
+
+    for item in merged:
+        day = week + timedelta(days=(int(item["weekday"]) - week.weekday()) % 7)
+        if teacher_slot_fully_locked(teacher, day, item["start_time"], item["end_time"]):
+            return Response(
+                {"detail": "مقفول، من الإدارة"},
+                status=400,
+            )
 
     from core.time_rules import to_riyadh
 

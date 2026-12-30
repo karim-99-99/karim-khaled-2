@@ -443,6 +443,11 @@ class SessionSerializer(serializers.ModelSerializer):
                 )
             )
             blocked = any(row.start_time < et and row.end_time > st for row in closed)
+            from scheduling.locks import group_is_locked
+
+            group_id = attrs.get("group").id if attrs.get("group") is not None else getattr(self.instance, "group_id", None)
+            if group_id and group_is_locked(group_id, local_start.date(), st, et):
+                blocked = True
             if blocked:
                 raise serializers.ValidationError(
                     {
@@ -500,12 +505,17 @@ class TeacherAvailabilitySerializer(serializers.ModelSerializer):
         end = attrs.get("end_time", getattr(self.instance, "end_time", None))
         if weekday is None or not start or not end:
             raise serializers.ValidationError("اليوم والوقت مطلوبان")
+        if str(attrs.get("end_time") or "") in ("24:00", "24:00:00"):
+            from datetime import time as dt_time
+
+            end = dt_time(23, 59)
+            attrs["end_time"] = end
         if end <= start:
             raise serializers.ValidationError("وقت النهاية يجب أن يكون بعد البداية")
         win_start, win_end = TeacherAvailability.allowed_window(int(weekday))
         if start < win_start or end > win_end:
             raise serializers.ValidationError(
-                "خارج النافذة المسموحة: الجمعة/السبت 12–23، وباقي الأيام 16–23 (توقيت السعودية)."
+                "خارج النافذة المسموحة: من 9 صباحًا إلى 12 منتصف الليل (توقيت السعودية)."
             )
         from datetime import datetime, date
 

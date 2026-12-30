@@ -107,6 +107,7 @@ from core.views import (
     video_token,
 )
 from groups.views import AdminGroupViewSet, TeacherGroupViewSet
+from scheduling.lock_views import admin_schedule_locks
 from scheduling.views import (
     SessionViewSet,
     admin_closed_windows,
@@ -244,6 +245,7 @@ api_patterns = [
     path("teacher/assignments/", teacher_assignments),
     path("teacher/availability/", teacher_availability),
     path("admin/closed-windows/", admin_closed_windows),
+    path("admin/schedule-locks/", admin_schedule_locks),
     path("teacher/home/", teacher_home),
     path("teacher/classes/", teacher_classes),
     path(

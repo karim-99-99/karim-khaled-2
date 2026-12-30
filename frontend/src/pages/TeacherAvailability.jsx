@@ -6,19 +6,19 @@ import { resolveSubjectKey, subjectClass } from "../theme/subjects";
 import "../styles/teacher-availability.css";
 
 const ROW_H = 44;
-const GRID_START = 12; // 12:00
-const GRID_END = 23; // 23:00
+const GRID_START = 9; // 09:00
+const GRID_END = 24; // 24:00
 const ROWS = GRID_END - GRID_START; // 11
 
 /** Display order: Sat → Fri */
 const DAY_COLS = [
-  { weekday: 5, label: "السبت", window: "12 م – 11 م", openFrom: 12 },
-  { weekday: 6, label: "الأحد", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 0, label: "الاثنين", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 1, label: "الثلاثاء", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 2, label: "الأربعاء", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 3, label: "الخميس", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 4, label: "الجمعة", window: "12 م – 11 م", openFrom: 12 },
+  { weekday: 5, label: "السبت", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 6, label: "الأحد", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 0, label: "الاثنين", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 1, label: "الثلاثاء", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 2, label: "الأربعاء", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 3, label: "الخميس", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 4, label: "الجمعة", window: "9 ص – 12 ص", openFrom: 9 },
 ];
 
 const DAY_NAME = {
@@ -111,12 +111,12 @@ function normalizeSlots(slots) {
   return out;
 }
 
-function openFromFor(weekday) {
-  return weekday === 4 || weekday === 5 ? 12 : 16;
+function openFromFor() {
+  return 9;
 }
 
 function clampHour(weekday, hour) {
-  const open = openFromFor(weekday);
+  const open = openFromFor();
   return Math.min(GRID_END, Math.max(open, hour));
 }
 
@@ -231,10 +231,28 @@ export default function TeacherAvailability() {
     return GRID_START + Math.max(0, Math.min(ROWS - 1, row));
   }
 
+  function hourLocked(weekday, hour) {
+    return closed.some(
+      (row) =>
+        Number(row.weekday) === weekday &&
+        Number(String(row.start_time).slice(0, 2)) <= hour &&
+        Number(String(row.end_time).slice(0, 2)) > hour,
+    );
+  }
+
   function onColDown(e, weekday) {
     if (e.target.closest(".slot")) return;
     const col = e.currentTarget;
-    const h0 = clampHour(weekday, hourFromY(e.clientY, col));
+    const rawHour = hourFromY(e.clientY, col);
+    if (hourLocked(weekday, rawHour)) {
+      setErr("مقفول، من الإدارة");
+      return;
+    }
+    const h0 = clampHour(weekday, rawHour);
+    if (hourLocked(weekday, h0)) {
+      setErr("مقفول، من الإدارة");
+      return;
+    }
     dragRef.current = { mode: "create", weekday, a: h0, b: h0 + 1, col };
     setDraft({ weekday, start: h0, end: h0 + 1 });
     e.preventDefault();
@@ -516,10 +534,10 @@ export default function TeacherAvailability() {
                 📌 كل فترة لا تقل عن <b>ساعتين متتاليتين</b>
               </span>
               <span>
-                📅 الجمعة والسبت: <b>12 م – 11 م</b>
+                📅 الجمعة والسبت: <b>9 ص – 12 ص</b>
               </span>
               <span>
-                📅 باقي الأيام: <b>4 م – 11 م</b>
+                📅 كل الأيام: <b>9 ص – 12 ص</b> · الأفضل من 4 م إلى 11 م
               </span>
             </div>
 
@@ -546,9 +564,22 @@ export default function TeacherAvailability() {
                       className="col"
                       onPointerDown={(e) => onColDown(e, d.weekday)}
                     >
-                      {Array.from({ length: ROWS }, (_, i) => (
-                        <i key={i} />
-                      ))}
+                      {Array.from({ length: ROWS }, (_, i) => {
+                        const hour = GRID_START + i;
+                        const locked = closed.some(
+                          (row) =>
+                            Number(row.weekday) === d.weekday &&
+                            Number(String(row.start_time).slice(0, 2)) <= hour &&
+                            Number(String(row.end_time).slice(0, 2)) > hour,
+                        );
+                        return (
+                          <i
+                            key={i}
+                            title={locked ? "مقفول، من الإدارة" : hour >= 16 && hour < 23 ? "الأفضل" : ""}
+                            style={locked ? { background: "#d1d5db" } : hour >= 16 && hour < 23 ? { background: "rgba(22,163,74,0.12)" } : undefined}
+                          />
+                        );
+                      })}
                       {offH > 0 && (
                         <div
                           className="off"

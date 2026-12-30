@@ -2772,6 +2772,23 @@ function ScheduleTab() {
             </div>
           </div>
 
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ marginBottom: 12 }}
+            onClick={async () => {
+              await client.post("/admin/schedule-locks/", {
+                groups: [],
+                weekdays: [6, 0, 1, 2, 3],
+                start_time: "09:00",
+                end_time: "15:00",
+              });
+              setMsg("تم قفل الأحد إلى الخميس من 9 ص إلى 3 م لكل المجموعات");
+            }}
+          >
+            قفل الصباح لكل المجموعات
+          </button>
+
           {teacherId && weekKey && (
             <div className="banner" style={{ marginBottom: 12 }}>
               <div>أسبوع {weekKey}</div>
@@ -2817,6 +2834,21 @@ function ScheduleTab() {
                   }}
                 >
                   إغلاق هذا الوقت
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={async () => {
+                    await client.post("/admin/schedule-locks/", {
+                      groups: [],
+                      weekdays: [6, 0, 1, 2, 3],
+                      start_time: "09:00",
+                      end_time: "15:00",
+                    });
+                    setMsg("تم قفل الأحد إلى الخميس من 9 ص إلى 3 م لكل المجموعات");
+                  }}
+                >
+                  قفل الصباح لكل المجموعات
                 </button>
                 {closedSlots.length > 0 && (
                   <button
