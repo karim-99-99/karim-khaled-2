@@ -462,7 +462,7 @@ export default function TeacherTestSetup() {
         <div>
           <h1 style={{ fontSize: 32, margin: 0, color: "var(--brand-dark, #0d3b70)" }}>إنشاء اختبار جديد</h1>
           <p style={{ color: "var(--text-muted)", margin: "6px 0 0" }}>
-            اختر الدروس والأسئلة، ثم حدّد موعد الفتح والمدة (بدون أقسام 22)
+            اختر الدروس والأسئلة، ثم حدّد موعد الفتح والمدة
           </p>
         </div>
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => saveTest(false)}>
@@ -470,7 +470,7 @@ export default function TeacherTestSetup() {
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 320px", gap: 22, alignItems: "start" }}>
+      <div className="stack-on-phone" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 320px", gap: 22, alignItems: "start" }}>
         <div>
           <div className="card form-card" style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 20, marginTop: 0 }}>1 · بيانات الاختبار</h2>
@@ -749,10 +749,12 @@ export default function TeacherTestSetup() {
           <div className="card form-card" style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 20, marginTop: 0 }}>3 · موعد الاختبار ومدته</h2>
             <div
+              className="stack-on-phone"
               data-tt-field="date"
               style={{
                 display: "grid",
                 gridTemplateColumns: "1fr 1fr 1fr",
+                minWidth: 0,
                 gap: 14,
                 ...(errorField === "date" ? FIELD_ERROR_STYLE : {}),
               }}
@@ -972,7 +974,7 @@ export default function TeacherTestSetup() {
           <p style={{ textAlign: "center", opacity: 0.8, fontSize: 13, margin: "10px 0 0" }}>
             {editingId
               ? "تعديل اختبار موجود — التغييرات تظهر للطلاب فور الحفظ"
-              : "يظهر للطلاب في صفحة الاختبارات (بدون أقسام 22)"}
+              : "يظهر للطلاب في صفحة الاختبارات"}
           </p>
         </aside>
       </div>

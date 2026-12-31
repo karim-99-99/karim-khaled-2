@@ -277,10 +277,19 @@ class CollectionQuestionViewSet(TeacherQuestionMixin, viewsets.ModelViewSet):
     serializer_class = CollectionQuestionSerializer
     pagination_class = None
 
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [IsAuthenticated()]
+        return [IsTeacherOrAdmin()]
+
     def get_queryset(self):
         user = self.request.user
         qs = self.model.objects.all()
-        if not user.is_admin_role:
+        if getattr(user, "is_student", False):
+            qs = qs.filter(needs_review=False)
+            if not user_has_full_content_access(user):
+                qs = qs.filter(lesson__order_number=1)
+        elif not user.is_admin_role:
             qs = qs.filter(subject_id__in=teacher_subject_ids(user))
         for field in ("group", "subject", "lesson", "section", "difficulty"):
             val = self.request.query_params.get(field)
@@ -1387,8 +1396,8 @@ class StartSimulatorView(APIView):
         mix_labels = {
             "easy": "سهل",
             "medium": "متوسط",
-            "advanced": "متقدم",
-            "challenge": "تحدي",
+            "advanced": "صعب",
+            "challenge": "صعب",
         }
         if not title_override:
             if take_all and len(lesson_ids) == 1:

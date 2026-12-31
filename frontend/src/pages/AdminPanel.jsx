@@ -1,14 +1,10 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { BillingFollowTab, PaymentPlanTab } from "./AdminBillingTools";
+import AdminWeekGrid from "./AdminWeekGrid";
 import client, { warmApi } from "../api/client";
-import { resolveSubjectKey } from "../theme/subjects";
-import {
-  egyptClockHintFromRiyadhLocal,
-  formatSessionWhen,
-  sessionDisplayTitle,
-  effectiveSessionStatus,
-  riyadhDatetimeLocalToIso,
-  toDatetimeLocalValue,
-} from "../utils/sessionDate";
+import { useAuth } from "../auth/AuthContext";
+import { formatDay, formatDayTime } from "../utils/displayFormat";
 
 function contactLabel(account) {
   return account.email || "—";
@@ -96,7 +92,7 @@ function TrialActivateFields({
             if (!e.target.checked) setExceptionKind("");
           }}
         />
-        توجد ملاحظات (مانوال)
+        توجد ملاحظات
       </label>
       {hasNotes ? (
         <>
@@ -213,7 +209,8 @@ function MarketingSeatsCard() {
 }
 
 export default function AdminPanel() {
-  const [tab, setTab] = useState("accounts");
+  const initial = new URLSearchParams(window.location.search).get("tab") || "accounts";
+  const [tab, setTab] = useState(initial);
   return (
     <div>
       <h1 style={{ fontSize: 28, marginBottom: 20 }}>لوحة المدير</h1>
@@ -227,6 +224,8 @@ export default function AdminPanel() {
           ["parent-reports", "تقارير الأولياء"],
           ["subs", "الاشتراكات"],
           ["payments", "المدفوعات"],
+          ["plan", "خطة الدفع"],
+          ["follow", "متابعة الدفع"],
         ].map(([v, t]) => (
           <span key={v} className={`chip ${tab === v ? "active" : ""}`} onClick={() => setTab(v)}>{t}</span>
         ))}
@@ -238,6 +237,8 @@ export default function AdminPanel() {
       {tab === "parent-reports" && <ParentReportsTab />}
       {tab === "subs" && <SubsTab />}
       {tab === "payments" && <PaymentsTab />}
+      {tab === "plan" && <PaymentPlanTab />}
+      {tab === "follow" && <BillingFollowTab />}
     </div>
   );
 }
@@ -528,6 +529,7 @@ function ParentReportsTab() {
                     ) : null}
                   </div>
                 </div>
+                <p style={{ marginTop: 10 }}>جوال ولي الأمر: <bdi dir="ltr">{selected.guardian_phone || "غير مسجل"}</bdi></p>
                 {(linkInfo.links || []).length === 0 && (
                   <p style={{ color: "var(--text-muted)", marginBottom: 0, marginTop: 10 }}>لا أولياء مربوطين</p>
                 )}
@@ -576,11 +578,13 @@ function ParentReportsTab() {
                             : "badge-expired"
                       }`}
                     >
-                      {r.status}
+                      {r.status === "sent" ? "أُرسل" : r.status === "no_parent" ? "ولي الأمر غير مربوط" : r.status}
                     </span>
                   </div>
                   <div style={{ color: "var(--text-muted)", fontSize: 13, margin: "6px 0 10px" }}>
-                    {r.sent_at || r.created_at}
+                    {r.sent_at || r.created_at
+                      ? formatDayTime(r.sent_at || r.created_at)
+                      : ""}
                     {r.created_by_name ? ` · ${r.created_by_name}` : ""}
                   </div>
                   <pre
@@ -605,7 +609,81 @@ function ParentReportsTab() {
   );
 }
 
+function AccountingKeyCard() {
+  const [prefix, setPrefix] = useState("");
+  const [shown, setShown] = useState("");
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    client.get("/admin/accounting-key/").then((res) => setPrefix(res.data.prefix || "")).catch(() => setPrefix(""));
+  }, []);
+
+  async function rotate() {
+    const { data } = await client.post("/admin/accounting-key/");
+    setShown(data.key || "");
+    setPrefix(data.prefix || "");
+    setNote("المفتاح ظاهر مرة واحدة. انسخه دلوقتي.");
+  }
+
+  async function revoke() {
+    try {
+      await client.post("/admin/accounting-key/revoke/");
+      setPrefix("");
+      setShown("");
+      setNote("المفتاح اتلغى");
+    } catch (err) {
+      setNote(err.response?.data?.detail || "الإلغاء ما تمّش");
+    }
+  }
+
+  return (
+    <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+      <strong>مفتاح قراءة نظام الحسابات</strong>
+      <p>{prefix ? `المفتاح الشغال يبدأ بـ ${prefix}` : "مفيش مفتاح شغال"}</p>
+      {shown ? <p>المفتاح: {shown}</p> : null}
+      {note ? <p>{note}</p> : null}
+      <button type="button" className="btn btn-primary" onClick={rotate}>إنشاء أو تجديد المفتاح</button>{" "}
+      <button type="button" className="btn btn-ghost" onClick={revoke}>إلغاء المفتاح</button>
+    </div>
+  );
+}
+
 function AccountsTab() {
+  const navigate = useNavigate();
+  const { acceptTokens } = useAuth();
+
+  async function enterTeacher(teacher) {
+    const adminSession = {
+      access: localStorage.getItem("access"),
+      refresh: localStorage.getItem("refresh"),
+      user: localStorage.getItem("user"),
+    };
+    const { data } = await client.post(`/admin/users/${teacher.id}/enter/`);
+    sessionStorage.setItem("maram_admin_session", JSON.stringify(adminSession));
+    sessionStorage.setItem("maram_impersonation", JSON.stringify({ name: data.impersonation?.name || teacher.full_name, role: "teacher" }));
+    await acceptTokens(data);
+    navigate("/teacher");
+  }
+
+  async function enterTrialStudent() {
+    const info = await client.get("/admin/trial-student/");
+    const adminSession = {
+      access: localStorage.getItem("access"),
+      refresh: localStorage.getItem("refresh"),
+      user: localStorage.getItem("user"),
+    };
+    const { data } = await client.post(`/admin/users/${info.data.id}/enter/`);
+    sessionStorage.setItem("maram_admin_session", JSON.stringify(adminSession));
+    sessionStorage.setItem("maram_impersonation", JSON.stringify({ name: data.impersonation?.name || "طالب تجريبي", role: "student" }));
+    await acceptTokens(data);
+    navigate("/");
+  }
+
+  async function clearTrialAnswers() {
+    const { data } = await client.post("/admin/trial-student/clear/");
+    setTrialNote(`اتمسحت ${data.exams} اختبار و${data.answers} إجابة`);
+  }
+
   const [data, setData] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [view, setView] = useState("pending");
@@ -616,6 +694,7 @@ function AccountsTab() {
   const [error, setError] = useState("");
   const [trialFor, setTrialFor] = useState(null);
   const [billingFor, setBillingFor] = useState(null);
+  const [trialNote, setTrialNote] = useState("");
 
   function load(silent = false) {
     let hadAccounts = false;
@@ -663,7 +742,7 @@ function AccountsTab() {
       .then(([accountsRes]) => {
         setData(accountsRes.data);
         try {
-          sessionStorage.setItem("zad_admin_accounts_v1", JSON.stringify(accountsRes.data));
+          sessionStorage.removeItem("zad_admin_accounts_v1");
         } catch {
           /* ignore */
         }
@@ -739,12 +818,7 @@ function AccountsTab() {
     }
   }
 
-  async function grantSubscription(userId) {
-    const daysRaw = window.prompt(
-      "مدة تفعيل الاشتراك بالأيام (مثال: 30 أو 90 أو 180 أو 365):",
-      "30"
-    );
-    if (daysRaw === null) return;
+  async function grantSubscription(userId, daysRaw) {
     const days = Number(daysRaw);
     if (!Number.isFinite(days) || days <= 0) {
       window.alert("أدخل عدداً صحيحاً من الأيام أكبر من صفر");
@@ -931,6 +1005,12 @@ function AccountsTab() {
 
   return (
     <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        <button type="button" className="btn btn-primary" onClick={enterTrialStudent}>دخول كطالب تجريبي</button>
+        <button type="button" className="btn btn-ghost" onClick={clearTrialAnswers}>مسح إجابات التجربة</button>
+        {trialNote ? <span>{trialNote}</span> : null}
+      </div>
+      <AccountingKeyCard />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
         <div className="filter-row" style={{ margin: 0 }}>
           <span className={`chip ${view === "pending" ? "active" : ""}`} onClick={() => setView("pending")}>
@@ -1118,7 +1198,7 @@ function AccountsTab() {
                     ) : (
                       <span className="badge badge-expired">بدون كلمة مرور</span>
                     )}{" "}
-                    <button className="btn btn-sm btn-secondary" onClick={() => resetPassword(s)}>
+                    <button className="btn btn-sm btn-secondary" onClick={() => navigate(`/admin/students/${s.id}`)}>
                       تعيين كلمة مرور
                     </button>
                   </td>
@@ -1145,7 +1225,7 @@ function AccountsTab() {
                     <button className="btn btn-sm btn-secondary" onClick={() => setBillingFor(s)}>
                       فوترة يدوية
                     </button>{" "}
-                    <button className="btn btn-sm btn-secondary" onClick={() => grantSubscription(s.id)}>
+                    <button className="btn btn-sm btn-secondary" onClick={() => navigate(`/admin/students/${s.id}`)}>
                       مدة التفعيل
                     </button>{" "}
                     <button className="btn btn-sm btn-ghost" style={{ color: "var(--error)" }}
@@ -1165,7 +1245,7 @@ function AccountsTab() {
                       <div style={{ marginTop: 6, fontSize: 11, color: "var(--text-muted)" }}>
                         {s.billing.billing_mode_label || s.billing.billing_mode || ""}
                         {s.billing.trial_ends_at
-                          ? ` · تجربة حتى ${new Date(s.billing.trial_ends_at).toLocaleDateString("ar-EG")}`
+                          ? ` · تجربة حتى ${formatDay(s.billing.trial_ends_at)}`
                           : ""}
                         {s.billing.content_unlock_frozen ? " · مجمّد" : ""}
                       </div>
@@ -1178,6 +1258,7 @@ function AccountsTab() {
           </table>
           {trialFor ? (
             <TrialActivateModal
+              student={(data.students || []).find((row) => row.id === trialFor)}
               onClose={() => setTrialFor(null)}
               onSubmit={async (payload) => {
                 try {
@@ -1279,6 +1360,7 @@ function AccountsTab() {
                     </button>
                   </td>
                   <td style={{ whiteSpace: "nowrap" }}>
+                    <button className="btn btn-sm btn-primary" type="button" onClick={() => enterTeacher(t)}>دخول كمدرس</button>{" "}
                     <button className={`btn btn-sm ${t.is_active ? "btn-ghost" : "btn-primary"}`}
                       onClick={() => toggleActive(t.id, t.is_active, t.full_name)}
                       title={t.is_active ? "يوقف دخول الحساب للمنصة كلها" : "يعيد تفعيل الحساب"}>
@@ -1299,13 +1381,19 @@ function AccountsTab() {
   );
 }
 
-function TrialActivateModal({ onClose, onSubmit }) {
+function riyadhDay(value) {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+}
+
+function TrialActivateModal({ student, onClose, onSubmit }) {
+  const started = Boolean(student?.billing?.trial_started_at);
   const [days, setDays] = useState(7);
-  const [startDate, setStartDate] = useState(() => localIsoDate());
-  const [endDate, setEndDate] = useState(() => addDaysIso(localIsoDate(), 6));
-  const [hasNotes, setHasNotes] = useState(false);
-  const [exceptionKind, setExceptionKind] = useState("");
-  const [notes, setNotes] = useState("");
+  const [startDate, setStartDate] = useState(() => (started ? riyadhDay(student.billing.trial_started_at) : riyadhDay(new Date().toISOString())));
+  const [endDate, setEndDate] = useState(() => (started ? riyadhDay(new Date(new Date(student.billing.trial_ends_at).getTime() - 1000).toISOString()) : addDaysIso(riyadhDay(new Date().toISOString()), 6)));
+  const [hasNotes, setHasNotes] = useState(() => Boolean(student?.billing?.has_admin_notes));
+  const [exceptionKind, setExceptionKind] = useState(() => student?.billing?.exception_kind || "");
+  const [notes, setNotes] = useState(() => student?.billing?.admin_notes || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -1401,6 +1489,8 @@ function ManualBillingModal({ student, onDone }) {
   const [openNow, setOpenNow] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [payMethod, setPayMethod] = useState("transfer");
+  const [payConfirm, setPayConfirm] = useState(null);
   const [msg, setMsg] = useState("");
   const [offers, setOffers] = useState(student?.billing?.offers || []);
 
@@ -1465,7 +1555,7 @@ function ManualBillingModal({ student, onDone }) {
       setMsg(
         data.pay_url
           ? "تم إنشاء العرض وفتح رابط الدفع"
-          : "تم إنشاء العرض (أضف مفاتيح Stripe لفتح الرابط)"
+          : "تم إنشاء العرض. رابط الدفع يظهر بعد ربط بوابة الدفع."
       );
       if (data.billing?.offers) setOffers(data.billing.offers);
       else if (data.offer_id) {
@@ -1490,13 +1580,22 @@ function ManualBillingModal({ student, onDone }) {
   }
 
   async function markPaid(offerId) {
+    const offer = offers.find((row) => row.id === offerId);
+    const method = payMethod === "cash" ? "cash" : "transfer";
+    if (!payConfirm) {
+      setPayConfirm(offerId);
+      setErr("");
+      setMsg(`تأكيد: ${student.full_name} · ${offer?.amount || ""} · ${method === "cash" ? "كاش" : "تحويل"}`);
+      return;
+    }
     setBusy(true);
     setErr("");
     try {
       const { data } = await client.post(
         `/admin/users/${student.id}/billing/offers/${offerId}/mark-paid/`,
-        {}
+        { confirmed: true, method }
       );
+      setPayConfirm(null);
       setMsg("تم تعليم العرض كمدفوع");
       if (data.billing?.offers) setOffers(data.billing.offers);
     } catch (e) {
@@ -1535,7 +1634,7 @@ function ManualBillingModal({ student, onDone }) {
         {tab === "custom" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>
-              مسار C: ثلاثة تواريخ استحقاق مخصصة (مع مبالغ اختيارية).
+              ثلاثة تواريخ استحقاق مخصصة (مع مبالغ اختيارية).
             </p>
             {[
               [1, due1, setDue1, amount1, setAmount1],
@@ -1569,7 +1668,7 @@ function ManualBillingModal({ student, onDone }) {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>
-              مسارات B / D–G: سداد كامل أو عرض لمرة واحدة.
+              سداد كامل أو عرض لمرة واحدة.
             </p>
             <select className="form-control" value={kind} onChange={(e) => setKind(e.target.value)}>
               {TRIAL_EXCEPTION_OPTIONS.filter((o) => o.id !== "custom_dates").map((o) => (
@@ -1607,6 +1706,12 @@ function ManualBillingModal({ student, onDone }) {
             {offers.length > 0 ? (
               <div style={{ marginTop: 8 }}>
                 <strong style={{ fontSize: 13 }}>عروض حديثة</strong>
+                <label style={{ display: "block", marginTop: 8, fontSize: 13 }}>طريقة الدفع
+                  <select className="form-control" value={payMethod} onChange={(e) => { setPayMethod(e.target.value); setPayConfirm(null); }}>
+                    <option value="transfer">تحويل</option>
+                    <option value="cash">كاش</option>
+                  </select>
+                </label>
                 <ul style={{ margin: "8px 0 0", paddingInlineStart: 18, fontSize: 13 }}>
                   {offers.slice(0, 8).map((o) => (
                     <li key={o.id} style={{ marginBottom: 6 }}>
@@ -1628,7 +1733,7 @@ function ManualBillingModal({ student, onDone }) {
                             disabled={busy}
                             onClick={() => markPaid(o.id)}
                           >
-                            تعليم مدفوع
+                            {payConfirm === o.id ? "اضغط مرة ثانية للتأكيد" : "تعليم مدفوع"}
                           </button>
                         </>
                       ) : null}
@@ -1746,18 +1851,12 @@ function PendingRow({ account, subjects, onDone }) {
       <td>{account.phone || "—"}</td>
       <td style={{ whiteSpace: "nowrap", fontSize: 13 }}>
         {account.created_at
-          ? new Date(account.created_at).toLocaleString("ar-EG", {
-              dateStyle: "short",
-              timeStyle: "short",
-            })
+          ? formatDayTime(account.created_at)
           : "—"}
         {account.billing?.trial_requested_at ? (
           <div style={{ color: "var(--text-muted)", fontSize: 11, marginTop: 4 }}>
             طلب التجربة:{" "}
-            {new Date(account.billing.trial_requested_at).toLocaleString("ar-EG", {
-              dateStyle: "short",
-              timeStyle: "short",
-            })}
+            {formatDayTime(account.billing.trial_requested_at)}
           </div>
         ) : null}
       </td>
@@ -1953,7 +2052,7 @@ function GroupsTab() {
     }
   }
 
-  async function addTeacher(replaceExisting = false) {
+  async function addTeacher(replaceExisting = false, moveFuture = undefined) {
     // Button clicks pass the event as the first argument. Only an explicit
     // true means "replace the current teacher for this subject".
     const replace = replaceExisting === true;
@@ -1978,6 +2077,7 @@ function GroupsTab() {
         teacher_id: Number(teacherId),
         subject: Number(resolvedSubject),
         replace_existing: replace || undefined,
+        move_future: moveFuture,
       });
       setTeacherId("");
       setSubjectId("");
@@ -1994,6 +2094,11 @@ function GroupsTab() {
           await addTeacher(true);
           return;
         }
+      }
+      if (body.code === "future_sessions") {
+        const move = window.confirm(`${body.detail}\n\nموافق: انقل الحصص الجاية للمدرس الجديد لو فاضي.\nإلغاء: سيب الحصص الجاية على المدرس الحالي.`);
+        await addTeacher(true, move);
+        return;
       }
       setMsg(body.detail || "تعذّر إضافة المدرس");
     }
@@ -2368,632 +2473,47 @@ function GroupsTab() {
   );
 }
 
-const DAY_OPTIONS = [
-  [5, "السبت"],
-  [6, "الأحد"],
-  [0, "الاثنين"],
-  [1, "الثلاثاء"],
-  [2, "الأربعاء"],
-  [3, "الخميس"],
-  [4, "الجمعة"],
-];
-
-function saturdayKey(isoLocal) {
-  if (!isoLocal) return "";
-  const [datePart] = String(isoLocal).split("T");
-  const [y, m, d] = datePart.split("-").map(Number);
-  if (!y || !m || !d) return "";
-  const utc = new Date(Date.UTC(y, m - 1, d));
-  const delta = (utc.getUTCDay() + 1) % 7;
-  utc.setUTCDate(utc.getUTCDate() - delta);
-  return utc.toISOString().slice(0, 10);
-}
-
 function ScheduleTab() {
-  const EMPTY = {
-    title: "",
-    title_override: "",
-    session_type: "foundation",
-    lesson: "",
-    group: "",
-    subject: "",
-    start_time: "",
-    duration_minutes: 60,
-    status: "scheduled",
-  };
-  const [groups, setGroups] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [lessons, setLessons] = useState([]);
-  const [form, setForm] = useState(EMPTY);
-  const [editingId, setEditingId] = useState(null);
-  const [originalSchedule, setOriginalSchedule] = useState(null);
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [filterGroup, setFilterGroup] = useState("");
-  const [filterOrphan, setFilterOrphan] = useState(false);
-  const [windows, setWindows] = useState([]);
-  const [closedSlots, setClosedSlots] = useState([]);
-  const [closedDraft, setClosedDraft] = useState({ weekday: "5", start_time: "16:00", end_time: "18:00" });
-
-  function load() {
-    client.get("/admin/groups/").then((res) => setGroups(res.data.results || res.data));
-    client.get("/sessions/").then((res) => setSessions(res.data.results || res.data));
-  }
-  useEffect(() => {
-    load();
-  }, []);
-
-  useEffect(() => {
-    if (!form.subject) {
-      setLessons([]);
-      return undefined;
-    }
-    let cancelled = false;
-    client
-      .get(`/subjects/${form.subject}/lessons/`)
-      .then((res) => {
-        if (!cancelled) setLessons(res.data.results || res.data || []);
-      })
-      .catch(() => {
-        if (!cancelled) setLessons([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.subject]);
-
-  const selectedGroup = groups.find((g) => String(g.id) === String(form.group));
-  const subjectOptions = selectedGroup?.teachers?.length
-    ? selectedGroup.teachers.map((t) => ({
-        id: t.subject,
-        name: t.subject_name,
-        teacher_name: t.full_name,
-        teacher_id: t.teacher_id,
-      }))
-    : [];
-  const teacherId = subjectOptions.find((s) => String(s.id) === String(form.subject))?.teacher_id;
-  const weekKey = saturdayKey(form.start_time);
-  // Dedupe subjects if multiple teachers somehow share names
-  const uniqueSubjects = [];
-  const seen = new Set();
-  subjectOptions.forEach((s) => {
-    if (!seen.has(s.id)) {
-      seen.add(s.id);
-      uniqueSubjects.push(s);
-    }
-  });
-  const pickedSubject = uniqueSubjects.find((s) => String(s.id) === String(form.subject));
-  const lessonTitles = [...new Set(lessons.map((l) => (l.title || "").trim()).filter(Boolean))];
-
-  useEffect(() => {
-    if (!teacherId || !weekKey) {
-      setWindows([]);
-      setClosedSlots([]);
-      return undefined;
-    }
-    let cancelled = false;
-    client
-      .get("/teacher/availability/", { params: { teacher: teacherId, week: weekKey } })
-      .then((res) => {
-        if (cancelled) return;
-        setWindows(res.data?.slots || []);
-        setClosedSlots(res.data?.closed || []);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setWindows([]);
-          setClosedSlots([]);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [teacherId, weekKey]);
-
-  function minutesOf(value) {
-    const [h, m] = String(value || "").slice(0, 5).split(":").map(Number);
-    return (h || 0) * 60 + (m || 0);
-  }
-
-  function timeFitsTeacher() {
-    if (!form.start_time || !teacherId) return "";
-    const [datePart, timePart] = String(form.start_time).split("T");
-    const [y, m, d] = datePart.split("-").map(Number);
-    const [hh, mm] = (timePart || "00:00").split(":").map(Number);
-    if (!y || !m || !d) return "";
-    const utc = new Date(Date.UTC(y, m - 1, d));
-    const jsDay = utc.getUTCDay();
-    const weekday = jsDay === 0 ? 6 : jsDay - 1;
-    const startMin = (hh || 0) * 60 + (mm || 0);
-    const endMin = startMin + (Number(form.duration_minutes) || 60);
-    const blocked = closedSlots.some((row) => {
-      if (Number(row.weekday) !== weekday) return false;
-      return minutesOf(row.start_time) < endMin && minutesOf(row.end_time) > startMin;
-    });
-    if (blocked) return "هذا الوقت مغلق من الإدارة في هذا الأسبوع.";
-    const dayWindows = windows.filter((row) => Number(row.weekday) === weekday);
-    if (!windows.length) return "المدرس لم يحدد مواعيده لهذا الأسبوع.";
-    const inside = dayWindows.some(
-      (row) => minutesOf(row.start_time) <= startMin && minutesOf(row.end_time) >= endMin,
-    );
-    if (!inside) return "هذا الوقت خارج مواعيد المدرس في هذا الأسبوع.";
-    return "";
-  }
-
-  function set(k, v) {
-    setForm((f) => {
-      const next = { ...f, [k]: v };
-      if (k === "group") next.subject = "";
-      return next;
-    });
-  }
-
-  function resetForm() {
-    setForm(EMPTY);
-    setEditingId(null);
-    setOriginalSchedule(null);
-    setMsg("");
-  }
-
-  async function save() {
-    setMsg("");
-    if (!form.group || !form.subject || !form.start_time) {
-      setMsg("اختر المجموعة والمادة وموعد الحصة");
-      return;
-    }
-    if (form.session_type === "extra" && !(form.title_override || "").trim()) {
-      setMsg("للحصة الإضافية اكتب العنوان (مثال: المثلثات — حصة إضافية)");
-      return;
-    }
-    const scheduleChanged =
-      !editingId ||
-      !originalSchedule ||
-      form.start_time !== originalSchedule.start_time ||
-      Number(form.duration_minutes || 60) !== Number(originalSchedule.duration_minutes || 60);
-    if (scheduleChanged) {
-      const fit = timeFitsTeacher();
-      if (fit) {
-        setMsg(fit);
-        return;
-      }
-    }
-    setBusy(true);
-    const startIso = riyadhDatetimeLocalToIso(form.start_time) || form.start_time;
-    const payload = {
-      title: (form.title || "").trim(),
-      title_override: (form.title_override || "").trim(),
-      session_type: form.session_type || "foundation",
-      lesson: form.lesson ? Number(form.lesson) : null,
-      group: Number(form.group),
-      subject: Number(form.subject),
-      start_time: startIso,
-      duration_minutes: Number(form.duration_minutes) || 60,
-      status: form.status,
-    };
-    try {
-      if (editingId) {
-        await client.patch(`/sessions/${editingId}/`, payload);
-      } else {
-        await client.post("/sessions/", payload);
-      }
-      setMsg(editingId ? "تم تحديث الحصة" : "تم حفظ الحصة");
-      resetForm();
-      load();
-    } catch (e) {
-      const detail =
-        e.response?.data?.start_time?.[0] ||
-        e.response?.data?.title_override?.[0] ||
-        e.response?.data?.detail ||
-        "تعذّر حفظ الحصة";
-      setMsg(detail);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function editSession(s) {
-    setEditingId(s.id);
-    setMsg("");
-    const startLocal = toDatetimeLocalValue(s.start_time);
-    setOriginalSchedule({
-      start_time: startLocal,
-      duration_minutes: s.duration_minutes,
-    });
-    setForm({
-      title: s.title || "",
-      title_override: s.title_override || "",
-      session_type: s.session_type || "foundation",
-      lesson: s.lesson ? String(s.lesson) : "",
-      group: s.group ? String(s.group) : "",
-      subject: s.subject ? String(s.subject) : "",
-      start_time: startLocal,
-      duration_minutes: s.duration_minutes,
-      status: s.status,
-    });
-  }
-
-  async function remove(id) {
-    if (!window.confirm("حذف هذه الحصة من الجدول؟")) return;
-    await client.delete(`/sessions/${id}/`);
-    if (editingId === id) resetForm();
-    load();
-  }
-
-  return (
-    <div>
-      <div className="banner" style={{ marginBottom: 16 }}>
-        أنت (المدير فقط) ترتّب جدول الحصص. عند الحفظ تُجهَّز الحصة المباشرة تلقائيًا، والمدرس وطلاب المجموعة يضغطون «ادخل الحصة» لفتح رابطهم الشخصي.
-      </div>
-
-      <div className="grid" style={{ gridTemplateColumns: "minmax(280px, 380px) 1fr", gap: 24 }}>
-        <div className="card" style={{ padding: 24, height: "fit-content" }}>
-          <h3 style={{ marginBottom: 16 }}>{editingId ? "تعديل حصة" : "إضافة حصة للجدول"}</h3>
-
-          <div className="form-group">
-            <label>نوع الحصة</label>
-            <select
-              className="form-control"
-              value={form.session_type}
-              onChange={(e) => set("session_type", e.target.value)}
-            >
-              <option value="foundation">تأسيس (من جدول المادة)</option>
-              <option value="extra">حصة إضافية</option>
-            </select>
-          </div>
-
-          {form.session_type === "extra" && (
-            <>
-              <div className="form-group">
-                <label>عنوان الحصة الإضافية</label>
-                <input
-                  className="form-control"
-                  value={form.title_override}
-                  onChange={(e) => set("title_override", e.target.value)}
-                  placeholder="مثال: المثلثات — حصة إضافية"
-                />
-              </div>
-              <div className="form-group">
-                <label>ربط اختياري بدرس تأسيس (للعرض فقط)</label>
-                <select
-                  className="form-control"
-                  value={form.lesson || ""}
-                  onChange={(e) => set("lesson", e.target.value)}
-                  disabled={!form.subject}
-                >
-                  <option value="">بدون ربط</option>
-                  {lessons.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.order_number}. {l.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
-          )}
-
-          <div className="form-group">
-            <label>المجموعة</label>
-            <select className="form-control" value={form.group} onChange={(e) => set("group", e.target.value)}>
-              <option value="">اختر…</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label>المادة</label>
-            <select
-              className="form-control"
-              value={form.subject}
-              onChange={(e) => set("subject", e.target.value)}
-              disabled={!form.group}
-            >
-              <option value="">اختر…</option>
-              {uniqueSubjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}{s.teacher_name ? ` — ${s.teacher_name}` : ""}
-                </option>
-              ))}
-            </select>
-            {form.group && uniqueSubjects.length === 0 && (
-              <div className="error-text">لا يوجد مدرس مربوط بهذه المجموعة. أضف مدرساً من تبويب المجموعات أولاً.</div>
-            )}
-            {pickedSubject?.teacher_name && (
-              <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
-                المدرس المعتمد: {pickedSubject.teacher_name}
-              </div>
-            )}
-          </div>
-
-          <div className="form-group">
-            <label>اسم الحصة</label>
-            {form.subject && lessonTitles.length > 0 && (
-              <select
-                className="form-control"
-                style={{ marginBottom: 8 }}
-                value={lessonTitles.includes(form.title) ? form.title : ""}
-                onChange={(e) => {
-                  if (e.target.value) set("title", e.target.value);
-                }}
-              >
-                <option value="">اختر من دروس المادة…</option>
-                {lessonTitles.map((title) => (
-                  <option key={title} value={title}>{title}</option>
-                ))}
-              </select>
-            )}
-            <input
-              className="form-control"
-              list={form.subject ? `session-lesson-titles-${form.subject}` : undefined}
-              value={form.title}
-              onChange={(e) => set("title", e.target.value)}
-              placeholder={
-                form.subject
-                  ? "أو اكتب اسماً جديداً للحصة"
-                  : "اختر المادة أولاً — ثم اختر درساً أو اكتب اسماً"
-              }
-              disabled={!form.subject && !editingId}
-            />
-            {form.subject && (
-              <datalist id={`session-lesson-titles-${form.subject}`}>
-                {lessonTitles.map((title) => (
-                  <option key={title} value={title} />
-                ))}
-              </datalist>
-            )}
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
-              يمكنك اختيار اسم درس موجود أو كتابة اسم جديد. إذا تُرك فارغًا يظهر اسم المادة.
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label>موعد الحصة (بتوقيت السعودية)</label>
-            <input
-              type="datetime-local"
-              className="form-control"
-              value={form.start_time}
-              onChange={(e) => set("start_time", e.target.value)}
-            />
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
-              أدخل الساعة بتوقيت السعودية (مكة).{" "}
-              {form.start_time ? egyptClockHintFromRiyadhLocal(form.start_time) : null}
-            </div>
-          </div>
-
-          {teacherId && weekKey && (
-            <div className="banner" style={{ marginBottom: 12 }}>
-              <div>أسبوع {weekKey}</div>
-              {windows.length === 0 ? (
-                <div>لا مواعيد محفوظة لهذا المدرس في هذا الأسبوع.</div>
-              ) : (
-                <div>
-                  المواعيد المتاحة:{" "}
-                  {windows.map((row) => `${DAY_OPTIONS.find((d) => d[0] === Number(row.weekday))?.[1] || ""} ${String(row.start_time).slice(0, 5)}–${String(row.end_time).slice(0, 5)}`).join(" · ")}
-                </div>
-              )}
-              <div style={{ marginTop: 8 }}>أوقات تغلقها الإدارة هذا الأسبوع:</div>
-              {closedSlots.length === 0 && <div>لا يوجد إغلاق.</div>}
-              {closedSlots.map((row) => (
-                <div key={row.id || `${row.weekday}-${row.start_time}`}>
-                  {DAY_OPTIONS.find((d) => d[0] === Number(row.weekday))?.[1]} {String(row.start_time).slice(0, 5)}–{String(row.end_time).slice(0, 5)}
-                </div>
-              ))}
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-                <select className="form-control" style={{ width: 120 }} value={closedDraft.weekday} onChange={(e) => setClosedDraft((d) => ({ ...d, weekday: e.target.value }))}>
-                  {DAY_OPTIONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                </select>
-                <input type="time" className="form-control" style={{ width: 120 }} value={closedDraft.start_time} onChange={(e) => setClosedDraft((d) => ({ ...d, start_time: e.target.value }))} />
-                <input type="time" className="form-control" style={{ width: 120 }} value={closedDraft.end_time} onChange={(e) => setClosedDraft((d) => ({ ...d, end_time: e.target.value }))} />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={async () => {
-                    const next = [
-                      ...closedSlots.map((row) => ({
-                        weekday: Number(row.weekday),
-                        start_time: String(row.start_time).slice(0, 5),
-                        end_time: String(row.end_time).slice(0, 5),
-                      })),
-                      {
-                        weekday: Number(closedDraft.weekday),
-                        start_time: closedDraft.start_time,
-                        end_time: closedDraft.end_time,
-                      },
-                    ];
-                    await client.put("/admin/closed-windows/", { teacher: teacherId, week: weekKey, slots: next });
-                    setClosedSlots(next);
-                  }}
-                >
-                  إغلاق هذا الوقت
-                </button>
-                {closedSlots.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={async () => {
-                      await client.put("/admin/closed-windows/", { teacher: teacherId, week: weekKey, slots: [] });
-                      setClosedSlots([]);
-                    }}
-                  >
-                    مسح الإغلاق
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="form-group">
-            <label>المدة (دقيقة)</label>
-            <input
-              type="number"
-              className="form-control"
-              style={{ width: 120 }}
-              value={form.duration_minutes}
-              min={15}
-              step={5}
-              onChange={(e) => set("duration_minutes", e.target.value)}
-            />
-          </div>
-
-          <div className="form-group">
-            <label>الحالة</label>
-            <div className="filter-row">
-              {[["scheduled", "مجدولة"], ["live", "مباشر الآن"], ["done", "منتهية"]].map(([v, t]) => (
-                <span
-                  key={v}
-                  className={`chip ${form.status === v ? "active" : ""}`}
-                  onClick={() => set("status", v)}
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {msg && <div className="banner">{msg}</div>}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy} onClick={() => save()}>
-              {busy
-                ? "…"
-                : editingId
-                  ? "حفظ التعديل"
-                  : form.session_type === "extra"
-                    ? "إضافة حصة إضافية"
-                    : "إضافة الحصة"}
-            </button>
-            {editingId && (
-              <button className="btn btn-ghost" onClick={resetForm}>إلغاء</button>
-            )}
-          </div>
-        </div>
-
-        <div>
-          {(() => {
-            const visible = sessions.filter((s) => {
-              if (filterGroup && String(s.group) !== String(filterGroup)) return false;
-              if (filterOrphan && (s.teacher || s.teacher_name)) return false;
-              return true;
-            });
-            return (
-              <>
-          <div className="section-title">الحصص ({visible.length})</div>
-          <div className="filter-row" style={{ marginBottom: 12 }}>
-            <span className={`chip ${filterGroup === "" && !filterOrphan ? "active" : ""}`} onClick={() => { setFilterGroup(""); setFilterOrphan(false); }}>كل المجموعات</span>
-            <span
-              className={`chip ${filterOrphan ? "active" : ""}`}
-              onClick={() => { setFilterOrphan((v) => !v); }}
-              title="حصص بلا مدرس معيّن"
-            >
-              بدون مدرس
-            </span>
-            {filterOrphan && visible.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={async () => {
-                  if (!window.confirm(`حذف ${visible.length} حصة بدون مدرس؟`)) return;
-                  for (const s of visible) {
-                    try {
-                      await client.delete(`/sessions/${s.id}/`);
-                    } catch {
-                      /* continue */
-                    }
-                  }
-                  setMsg("تم تنظيف الحصص اليتيمة");
-                  load();
-                }}
-              >
-                حذف الكل الظاهر
-              </button>
-            )}
-            {groups.map((g) => (
-              <span
-                key={g.id}
-                className={`chip ${String(filterGroup) === String(g.id) ? "active" : ""}`}
-                onClick={() => { setFilterGroup(String(g.id)); setFilterOrphan(false); }}
-              >
-                {g.name}
-              </span>
-            ))}
-          </div>
-          {visible.length === 0 && (
-            <p style={{ color: "var(--text-muted)" }}>لا توجد حصص في هذا العرض.</p>
-          )}
-          {visible.map((s) => {
-            const when = formatSessionWhen(s.start_time);
-            const subjectKey = resolveSubjectKey(s);
-            return (
-              <div
-                key={s.id}
-                className="card session-card session-skin"
-                data-subject={subjectKey}
-                style={{ padding: 16, marginBottom: 12, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}
-              >
-                <div className="session-number" aria-label={`الحصة رقم ${s.session_number}`}>
-                  {s.session_number ?? "—"}
-                </div>
-                <div style={{ minWidth: 140 }}>
-                  <div className="session-date">
-                    <div className="session-card__time session-date__time">{when.time}</div>
-                    {when.hijri ? (
-                      <div className="session-date__hijri">{when.hijri}</div>
-                    ) : null}
-                    <div className="session-date__gregorian">{when.gregorian}</div>
-                  </div>
-                </div>
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <strong className="session-card__title">{sessionDisplayTitle(s)}</strong>{" "}
-                  {(s.is_extra || s.session_type === "extra") && (
-                    <span className="badge" style={{ marginInlineStart: 6 }}>حصة إضافية</span>
-                  )}
-                  {effectiveSessionStatus(s) === "live" && <span className="badge badge-live">مباشر</span>}
-                  <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                    {s.subject_name}
-                    {s.session_number != null ? ` · #${s.session_number}` : ""}
-                    {" · "}{s.group_name || "—"} · {s.teacher_name || "بدون مدرس"} · {s.duration_minutes} د
-                    {s.join_mode === "bbb" || s.join_mode === "zoom" || s.zoom_link
-                      ? " · جاهزة للدخول"
-                      : " · بانتظار التفعيل"}
-                  </div>
-                </div>
-                <button className="btn btn-ghost btn-sm" onClick={() => editSession(s)}>تعديل</button>
-                <button className="btn btn-ghost btn-sm" onClick={() => remove(s.id)}>حذف</button>
-              </div>
-            );
-          })}
-              </>
-            );
-          })()}
-        </div>
-      </div>
-    </div>
-  );
+  return <AdminWeekGrid />;
 }
 
 function SubsTab() {
   const [subs, setSubs] = useState([]);
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(null);
   useEffect(() => {
-    client.get("/admin/subscriptions/").then((res) => setSubs(res.data.results || res.data));
+    client.get("/admin/billing/students/").then((res) => {
+      setSubs(res.data.students || []);
+      setError("");
+    }).catch(() => setError("تعذر تحميل الاشتراكات"));
   }, []);
   return (
-    <table className="table">
-      <thead><tr><th>الطالب</th><th>الباقة</th><th>ينتهي</th><th>الحالة</th></tr></thead>
-      <tbody>
-        {subs.map((s) => (
-          <tr key={s.id}>
-            <td>{s.student_name}</td>
-            <td>{s.plan}</td>
-            <td>{s.end_date}</td>
-            <td>
-              <span className={`badge ${s.is_active ? "badge-active" : "badge-expired"}`}>
-                {s.is_active ? "نشط" : "منتهي"}
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div>
+      {error ? <p className="error-text">{error}</p> : null}
+      <p>عدد الاشتراكات {subs.length}</p>
+      <input aria-label="بحث الاشتراكات" placeholder="ابحث باسم الطالب" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+      <table className="table">
+        <thead><tr><th>الطالب</th><th>الاشتراك</th><th>الحالة</th></tr></thead>
+        <tbody>
+          {subs.filter((s) => !q || String(s.full_name || "").includes(q)).slice((page - 1) * 20, page * 20).map((s) => (
+            <tr key={s.id}>
+              <td>{s.full_name}</td>
+              <td>{s.subscription_line || "—"}{s.current ? ` · ${s.current.plan} حتى ${s.current.end_date}` : ""}</td>
+              <td>
+                {s.overdue ? "عليه قسط متأخر" : "الحالي"}
+                {(s.history || []).length ? <button type="button" onClick={() => setOpen(open === s.id ? null : s.id)}>السجل</button> : null}
+                {open === s.id ? (s.history || []).map((row) => <div key={row.id}>{row.plan} · {row.start_date} إلى {row.end_date}</div>) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>السابق</button>
+      <span> صفحة {page} </span>
+      <button type="button" disabled={page * 20 >= subs.filter((s) => !q || String(s.full_name || "").includes(q)).length} onClick={() => setPage(page + 1)}>التالي</button>
+    </div>
   );
 }
 

@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import client from "../api/client";
+import { formatDayTime } from "../utils/displayFormat";
+
+function formatReportTime(iso) {
+  return formatDayTime(iso);
+}
 
 export default function StudentReports() {
   const { studentId } = useParams();
@@ -55,11 +60,11 @@ export default function StudentReports() {
                         : "#dc2626",
                 }}
               >
-                {r.status}
+                {r.status === "sent" ? "أُرسل" : r.status === "no_parent" ? "ولي الأمر غير مربوط" : r.status}
               </span>
             </div>
             <div style={{ color: "var(--text-muted)", fontSize: 13, margin: "6px 0 10px" }}>
-              {r.sent_at || r.created_at}
+              {formatReportTime(r.sent_at || r.created_at)}
               {r.created_by_name ? ` · ${r.created_by_name}` : ""}
             </div>
             <pre

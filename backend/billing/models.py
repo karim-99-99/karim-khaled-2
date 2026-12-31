@@ -11,9 +11,10 @@ class Subscription(models.Model):
         MONTHLY = "monthly", "شهري"
         QUARTERLY = "quarterly", "فصلي"
         YEARLY = "yearly", "سنوي"
+        DIAMOND = "diamond", "الخطة الماسية"
 
     # Tiers that include live classes with the teacher.
-    LIVE_PLANS = ("gold", "quarterly", "yearly")
+    LIVE_PLANS = ("gold", "quarterly", "yearly", "diamond")
 
     student = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -23,6 +24,7 @@ class Subscription(models.Model):
     plan = models.CharField(max_length=10, choices=Plan.choices)
     start_date = models.DateField(default=timezone.now)
     end_date = models.DateField()
+    subjects = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -240,8 +242,153 @@ class Payment(models.Model):
         max_length=10, choices=Status.choices, default=Status.PENDING
     )
     gateway_reference = models.CharField(max_length=120, blank=True)
+    original_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    pay_kind = models.CharField(max_length=20, blank=True, default="")
+    is_test = models.BooleanField(default=False)
+    needs_review = models.BooleanField(default=False)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="recorded_payments",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    note = models.CharField(max_length=240, blank=True, default="")
+    voided_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     paid_at = models.DateTimeField(null=True, blank=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gateway_reference"],
+                condition=models.Q(voided_at__isnull=True)
+                & ~models.Q(gateway_reference="")
+                & ~models.Q(method="trial")
+                & ~models.Q(gateway_reference="ADMIN-GRANT"),
+                name="unique_active_payment_reference",
+            )
+        ]
+
     def __str__(self):
         return f"{self.student.full_name} - {self.get_method_display()} - {self.status}"
+
+
+class PaymentPlanVersion(models.Model):
+    """Immutable snapshot of the public payment plan. A save creates a new row."""
+
+    version = models.PositiveIntegerField(unique=True)
+    installment_count = models.PositiveSmallIntegerField(default=3)
+    later_due_dates = models.JSONField(default=list)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=5)
+    season_end = models.DateField()
+    gold_price = models.DecimalField(max_digits=10, decimal_places=2, default=990)
+    biology_price = models.DecimalField(max_digits=10, decimal_places=2, default=1190)
+    four_subject_price = models.DecimalField(max_digits=10, decimal_places=2, default=3960)
+    note = models.CharField(max_length=200, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="payment_plan_versions",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-version"]
+
+    def __str__(self):
+        return f"Plan v{self.version}"
+
+
+class StudentPlanLock(models.Model):
+    """Plan frozen for a student at the first payment."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "نشطة"
+        CANCELLED = "cancelled", "ملغاة"
+
+    class Kind(models.TextChoices):
+        GOLD = "gold", "ذهبية"
+        DIAMOND = "diamond", "ماسية"
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="plan_locks",
+        on_delete=models.CASCADE,
+    )
+    version = models.ForeignKey(PaymentPlanVersion, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.GOLD)
+    subjects = models.JSONField(default=list)
+    list_price = models.DecimalField(max_digits=10, decimal_places=2)
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=5)
+    season_end = models.DateField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
+    locked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-locked_at"]
+
+
+class DiamondOffer(models.Model):
+    """Custom subject plan sent by an admin. Gold stays active until the first payment."""
+
+    class Status(models.TextChoices):
+        SENT = "sent", "مرسلة"
+        PAID = "paid", "مدفوعة"
+        CANCELLED = "cancelled", "ملغاة"
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="diamond_offers",
+        on_delete=models.CASCADE,
+    )
+    subjects = models.JSONField(default=list)
+    list_price = models.DecimalField(max_digits=10, decimal_places=2)
+    installment_amounts = models.JSONField(default=list)
+    full_price = models.DecimalField(max_digits=10, decimal_places=2)
+    plan_version = models.ForeignKey(PaymentPlanVersion, on_delete=models.PROTECT)
+    credit_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SENT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="sent_diamond_offers",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class CheckoutAttempt(models.Model):
+    """A Stripe Checkout Session. Access changes only after the webhook confirms it."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "قيد الانتظار"
+        PAID = "paid", "مدفوعة"
+        CANCELLED = "cancelled", "ملغاة"
+        REVIEW = "review", "محتاجة مراجعة"
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="checkout_attempts",
+        on_delete=models.CASCADE,
+    )
+    session_id = models.CharField(max_length=120, unique=True)
+    pay_kind = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    original_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    plan_version = models.PositiveIntegerField(default=1)
+    installment_numbers = models.JSONField(default=list)
+    diamond_offer = models.ForeignKey(
+        DiamondOffer, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)

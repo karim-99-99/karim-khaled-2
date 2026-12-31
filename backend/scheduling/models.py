@@ -71,6 +71,7 @@ class Session(models.Model):
         help_text="هل سجّل المدرس دخوله إلى Zoom لهذه الحصة",
     )
     teacher_joined_zoom_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
     # Stub until Task 30 (class_ratings). Non-null = rating saved.
     rated_at = models.DateTimeField(
         null=True,
@@ -161,6 +162,8 @@ def sync_session_statuses(queryset=None):
             scheduled_ids.append(s.id)
     if done_ids:
         Session.objects.filter(id__in=done_ids).update(status=Session.Status.DONE)
+        now_done = timezone.now()
+        Session.objects.filter(id__in=done_ids, ended_at__isnull=True).update(ended_at=now_done)
     if live_ids:
         Session.objects.filter(id__in=live_ids).update(status=Session.Status.LIVE)
     if scheduled_ids:
@@ -193,12 +196,10 @@ class TeacherAvailability(models.Model):
 
     @staticmethod
     def allowed_window(weekday):
-        """Friday/Saturday 12:00–23:00; other days 16:00–23:00."""
+        """Every day is open from 09:00 to 23:59. 24:00 is accepted as the end of the day."""
         from datetime import time
 
-        if weekday in (4, 5):  # Fri, Sat
-            return time(12, 0), time(23, 0)
-        return time(16, 0), time(23, 0)
+        return time(9, 0), time(23, 59)
 
     def duration_hours(self):
         from datetime import datetime, date
@@ -229,6 +230,23 @@ class AdminClosedWindow(models.Model):
             f"{self.teacher_id} · {self.week_start} · "
             f"{self.weekday} {self.start_time}-{self.end_time}"
         )
+
+
+class ScheduleLock(models.Model):
+    """Admin lock for all groups or selected groups. Empty groups means everyone."""
+
+    groups = models.ManyToManyField("groups.StudyGroup", blank=True, related_name="schedule_locks")
+    weekdays = models.JSONField(default=list)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    except_from = models.DateField(null=True, blank=True)
+    except_to = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
 
 
 class SessionAttendance(models.Model):

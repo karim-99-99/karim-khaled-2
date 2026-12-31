@@ -269,7 +269,7 @@ export default function LessonDetail() {
           </div>
         </div>
         <div className="card" style={{ padding: 24, textAlign: "center" }}>
-          <p style={{ marginBottom: 16 }}>هذا الدرس يتطلب تفعيل الحساب أو الاشتراك.</p>
+          <p style={{ marginBottom: 16 }}>{lesson.detail || lesson.lock_label || "هذا الدرس يتطلب تفعيل الحساب أو الاشتراك."}</p>
           <button type="button" className="btn btn-primary" onClick={() => navigate("/subscription")}>الاشتراك</button>
         </div>
       </div>
@@ -313,6 +313,9 @@ export default function LessonDetail() {
         <div className="sidecol">
           <aside className="side">
             <h3>فيديو / PDF</h3>
+            {sections.length === 0 ? (
+              <p style={{ fontSize: 13, color: "var(--text-muted)" }}>تسجيل الحصة سيُضاف قريبًا</p>
+            ) : null}
             {sections.map((s) => {
               const on = panel.type === "section" && panel.id === s.id;
               const done = s.has_video || s.bunny_video_id;
@@ -340,9 +343,11 @@ export default function LessonDetail() {
             )}
 
             <h3 style={{ marginTop: 20 }}>الواجبات</h3>
-            <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 8px" }}>
-              مكتبة عامة لكل المجموعات
-            </p>
+            {canEdit ? (
+              <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 8px" }}>
+                مكتبة عامة لكل المجموعات
+              </p>
+            ) : null}
             {hwTitles.map((t) => {
               const on = panel.type === "hw" && panel.id === t.id;
               return (

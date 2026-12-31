@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { homePath } from "../auth/postAuth";
 import { teachableSubjectIds, teacherManageSubjectPath } from "../auth/teacherScope";
 import client from "../api/client";
 import SiteFooter from "./SiteFooter";
@@ -240,9 +241,30 @@ export default function Layout() {
         guestLanding ? " guest-landing" : ""
       }${handoffPage ? " handoff-page" : ""}`}
     >
+      {(() => {
+        let session = null;
+        try { session = JSON.parse(sessionStorage.getItem("maram_impersonation") || "null"); } catch { session = null; }
+        if (!session) return null;
+        return (
+          <div style={{ background: "#f5c518", color: "#14213d", padding: "10px 16px", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", fontWeight: 700 }}>
+            <span>{session.role === "student" ? "طالب تجريبي" : session.name}</span>
+            <button type="button" onClick={async () => {
+              const saved = JSON.parse(sessionStorage.getItem("maram_admin_session") || "null");
+              sessionStorage.removeItem("maram_admin_session");
+              sessionStorage.removeItem("maram_impersonation");
+              if (saved?.access) {
+                localStorage.setItem("access", saved.access);
+                localStorage.setItem("refresh", saved.refresh);
+                if (saved.user) localStorage.setItem("user", saved.user);
+              }
+              window.location.assign("/admin/panel?tab=accounts");
+            }}>رجوع للوحة المدير</button>
+          </div>
+        );
+      })()}
       <header className="app-header">
         <NavLink
-          to="/"
+          to={homePath(user)}
           className="logo"
           onClick={() => {
             unlockSubjectTheme();
@@ -291,7 +313,7 @@ export default function Layout() {
             </>
           ) : (
             <>
-              <NavLink to="/" end onClick={() => setMenuOpen(false)}>
+              <NavLink to={homePath(user)} end onClick={() => setMenuOpen(false)}>
                 الرئيسية
               </NavLink>
               {!(user?.role === "student" && user?.is_silver) && user?.role === "student" && (
@@ -337,7 +359,7 @@ export default function Layout() {
         <div className="header-actions">
           {user ? (
             <>
-              <Link to="/profile" className="btn btn-ghost btn-sm" title="الملف الشخصي">
+              <Link to="/profile" className="btn btn-ghost btn-sm header-account" title="الملف الشخصي">
                 حسابي
               </Link>
               <button className="btn btn-ghost btn-sm" onClick={handleLogout}>

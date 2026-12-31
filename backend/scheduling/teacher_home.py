@@ -20,6 +20,32 @@ RIYADH = ZoneInfo("Asia/Riyadh")
 UTC = dt_timezone.utc
 
 
+def _summary_text(n_today, late):
+    if n_today == 0:
+        today = "لا حصص اليوم"
+    elif n_today == 1:
+        today = "حصة واحدة اليوم"
+    elif n_today == 2:
+        today = "حصتان اليوم"
+    elif 3 <= n_today <= 10:
+        today = f"{n_today} حصص اليوم"
+    else:
+        today = f"{n_today} حصة اليوم"
+    if late == 0:
+        late_text = "لا يوجد متأخرون"
+    elif late == 1:
+        late_text = "طالب واحد متأخر"
+    elif late == 2:
+        late_text = "طالبان متأخران"
+    elif 3 <= late <= 10:
+        late_text = f"{late} طلاب متأخرين"
+    else:
+        late_text = f"{late} طالبًا متأخرًا"
+    if n_today or late:
+        return f"لديك {today} و{late_text} في المهام"
+    return today
+
+
 def _day_bounds_utc(day):
     start_local = datetime.combine(day, time.min, tzinfo=RIYADH)
     end_local = start_local + timedelta(days=1)
@@ -332,6 +358,7 @@ def build_teacher_home(user, *, now=None) -> dict:
         if y_start <= s.start_time < today_end
     ]
 
+    needs_rating_ids = []
     needs_rating_count = 0
     for s in scoped.filter(
         rated_at__isnull=True,
@@ -339,6 +366,7 @@ def build_teacher_home(user, *, now=None) -> dict:
     ).only("id", "start_time", "duration_minutes", "status", "rated_at"):
         if session_ended(s, now):
             needs_rating_count += 1
+            needs_rating_ids.append(s.id)
 
     my_classes = [
         _serialize_session(s, now, group_student_count.get(s.group_id, 0))
@@ -528,7 +556,7 @@ def build_teacher_home(user, *, now=None) -> dict:
         },
         "summary": {
             "text": (
-                f"لديك {n_today} حصص اليوم و{summary_late} طلاب متأخرين في المهام"
+                _summary_text(n_today, summary_late)
                 if n_today or summary_late
                 else (
                     "لا حصص اليوم"
@@ -548,6 +576,7 @@ def build_teacher_home(user, *, now=None) -> dict:
             "groups": len(group_ids),
             "completion_pct": completion_pct,
             "needs_rating": needs_rating_count,
+            "needs_rating_ids": needs_rating_ids,
         },
         "next_class": next_class,
         "my_classes": my_classes,

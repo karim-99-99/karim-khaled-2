@@ -1,16 +1,10 @@
-import RiyalMark from "./RiyalMark";
 import { currencyName, formatAmount } from "../utils/plans";
 
 /** Amount + official Saudi Riyal mark (or named currency for others). */
 export default function Price({ amount, currency, className = "" }) {
   const value = formatAmount(amount);
   if (String(currency).toUpperCase() === "SAR") {
-    return (
-      <span className={`price-with-riyal ${className}`.trim()} dir="ltr">
-        <RiyalMark className="price-with-riyal__mark" />
-        <span className="price-with-riyal__amount">{value}</span>
-      </span>
-    );
+    return <span className={className}>{value} ريال</span>;
   }
   return (
     <span className={className}>
@@ -24,8 +18,7 @@ export function CurrencyLabel({ code, showCode = true, className = "" }) {
   if (String(code).toUpperCase() === "SAR") {
     return (
       <span className={`currency-label ${className}`.trim()}>
-        <RiyalMark className="currency-label__mark" />
-        {showCode ? <span dir="ltr"> (SAR)</span> : null}
+        ريال
       </span>
     );
   }

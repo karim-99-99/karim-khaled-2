@@ -4,20 +4,12 @@
 
 const TZ = "Asia/Riyadh";
 
-const GREG_DATE_OPTS = {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: TZ,
-  numberingSystem: "arab",
-};
-
 const HIJRI_OPTS = {
   day: "numeric",
   month: "long",
   year: "numeric",
   timeZone: TZ,
-  numberingSystem: "arab",
+  numberingSystem: "latn",
   calendar: "islamic-umalqura",
 };
 
@@ -26,7 +18,7 @@ const TIME_OPTS = {
   minute: "2-digit",
   hour12: true,
   timeZone: TZ,
-  numberingSystem: "arab",
+  numberingSystem: "latn",
 };
 
 function riyadhDayKey(date) {
@@ -48,7 +40,7 @@ function dayLabelFor(date, now = new Date()) {
 
 function hijriDate(date) {
   const locales = [
-    "ar-SA-u-ca-islamic-umalqura-nu-arab",
+    "ar-SA-u-ca-islamic-umalqura-nu-latn",
     "ar-SA-u-ca-islamic-umalqura",
   ];
   for (const locale of locales) {
@@ -91,12 +83,20 @@ export function formatSessionWhen(iso, { withWeekday = true } = {}) {
     };
   }
 
-  const weekday = d.toLocaleDateString("ar-EG", { weekday: "long", timeZone: TZ });
-  const gregorianDate = d.toLocaleDateString("ar-EG-u-nu-arab", GREG_DATE_OPTS);
+  const weekday = d.toLocaleDateString("ar", { weekday: "long", timeZone: TZ });
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(d);
+  const part = (type) => parts.find((row) => row.type === type)?.value || "";
+  const months = ["", "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  const gregorianDate = `${Number(part("day"))} ${months[Number(part("month"))]} ${part("year")}`;
   const gregorian = withWeekday ? `${weekday}، ${gregorianDate}` : gregorianDate;
   const hijri = withSingleHijriMark(hijriDate(d));
   const time = d
-    .toLocaleTimeString("ar-EG-u-nu-arab", TIME_OPTS)
+    .toLocaleTimeString("ar-u-nu-latn", TIME_OPTS)
     .replace(/[\u00a0\u202f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

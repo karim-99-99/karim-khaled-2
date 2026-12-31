@@ -53,6 +53,57 @@ def student_on_free_trial_preview(user) -> bool:
     return profile.trial_started_at <= now < profile.trial_ends_at
 
 
+def student_trial_expired_unpaid(user) -> bool:
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if not getattr(user, "is_student", False):
+        return False
+    profile = _billing_profile(user)
+    if profile is None or not profile.trial_ends_at:
+        return False
+    if profile.installment_1_paid_at:
+        return False
+    from billing.plan_engine import any_installment_paid
+
+    if any_installment_paid(profile):
+        return False
+    return timezone.now() >= profile.trial_ends_at
+
+
+def student_subject_allowed(user, subject) -> bool:
+    """Gold opens every subject. A paid diamond plan opens only its subjects."""
+    if user is None or not getattr(user, "is_student", False):
+        return True
+    from billing.models import StudentPlanLock
+
+    lock = (
+        StudentPlanLock.objects.filter(student_id=user.id, status=StudentPlanLock.Status.ACTIVE)
+        .order_by("-locked_at")
+        .first()
+    )
+    if lock is None or lock.kind != StudentPlanLock.Kind.DIAMOND:
+        return True
+    allowed = {str(item) for item in (lock.subjects or [])}
+    aliases = {
+        "bio": "biology",
+        "biology": "biology",
+        "phys": "physics",
+        "physics": "physics",
+        "chem": "chemistry",
+        "chemistry": "chemistry",
+        "math": "math",
+    }
+    keys = {
+        str(getattr(subject, "theme_key", "") or ""),
+        str(getattr(subject, "slug", "") or ""),
+        str(getattr(subject, "id", "") or ""),
+        str(subject or ""),
+    }
+    normalized = {aliases.get(key, key) for key in keys if key}
+    allowed_norm = {aliases.get(key, key) for key in allowed}
+    return bool(normalized & allowed_norm)
+
+
 def user_has_full_content_access(user) -> bool:
     if user is None or not getattr(user, "is_authenticated", False):
         return False

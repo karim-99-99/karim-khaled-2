@@ -35,7 +35,8 @@ export default function TeacherStudents() {
     return students.filter((s) => String(s.group_id) === String(filter));
   }, [students, filter]);
 
-  async function remind(studentId) {
+  async function remind(studentId, studentName) {
+    if (!window.confirm(`إرسال تذكير لولي أمر ${studentName || "الطالب"}؟`)) return;
     setRemindMsg("");
     try {
       const res = await client.post(`/teacher/students/${studentId}/remind/`, {
@@ -174,7 +175,7 @@ export default function TeacherStudents() {
                           type="button"
                           className="btn btn-sm"
                           style={{ background: "#e8f7ee", color: "#16a34a" }}
-                          onClick={() => remind(s.id)}
+                          onClick={() => remind(s.id, s.full_name)}
                         >
                           تذكير
                         </button>

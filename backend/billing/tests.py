@@ -35,7 +35,9 @@ class SubscriptionPricingTests(TestCase):
         self.assertEqual(set(by_id), {"silver", "gold"})
         self.assertEqual(by_id["silver"]["price"], "190.00")
         self.assertEqual(by_id["gold"]["price"], "990.00")
-        self.assertEqual(by_id["gold"]["days"], 365)
+        self.assertNotIn("days", by_id["gold"])
+        self.assertEqual(by_id["gold"]["full_price"], "940.50")
+        self.assertTrue(by_id["silver"]["coming_soon"])
         self.assertEqual(by_id["gold"]["currency"], "SAR")
         self.assertFalse(by_id["gold"]["auto_renew"])
         self.assertTrue(by_id["gold"]["live_classes"])
@@ -57,7 +59,7 @@ class SubscriptionPricingTests(TestCase):
         self.client.force_authenticate(user=self.student)
         res = self.client.post(
             "/api/subscription/checkout/",
-            {"plan": "silver", "method": "card"},
+            {"plan": "gold", "method": "card"},
             format="json",
         )
         self.assertEqual(res.status_code, 503, res.data)
@@ -73,46 +75,26 @@ class SubscriptionPricingTests(TestCase):
         self.assertIn("قريباً", res.data["payments_message"])
 
     @override_settings(STUDENT_PAYMENTS_ENABLED=True)
-    def test_checkout_records_the_listed_price(self):
+    def test_silver_checkout_is_rejected(self):
         self.client.force_authenticate(user=self.student)
         res = self.client.post(
             "/api/subscription/checkout/",
             {"plan": "silver", "method": "card"},
             format="json",
         )
-        self.assertEqual(res.status_code, 201, res.data)
-        payment = Payment.objects.get(student=self.student)
-        self.assertEqual(payment.amount, Decimal("190.00"))
-        self.assertEqual(payment.plan, "silver")
-        self.assertEqual(payment.status, Payment.Status.SUCCESS)
-        self.assertEqual(res.data["purchase"]["transaction_id"], str(payment.id))
-        self.assertEqual(res.data["purchase"]["value"], 190.0)
-        self.assertEqual(res.data["purchase"]["currency"], "SAR")
-        self.assertEqual(res.data["purchase"]["plan_name"], "الباقة الفضية")
-
-        mine = self.client.get("/api/subscription/")
-        self.assertEqual(mine.status_code, 200, mine.data)
-        ids = [row["transaction_id"] for row in mine.data["successful_payments"]]
-        self.assertIn(str(payment.id), ids)
+        self.assertEqual(res.status_code, 400, res.data)
+        self.assertFalse(Payment.objects.filter(student=self.student).exists())
 
     @override_settings(STUDENT_PAYMENTS_ENABLED=True)
-    def test_checkout_accepts_apple_pay(self):
+    def test_checkout_does_not_activate_without_stripe(self):
         self.client.force_authenticate(user=self.student)
         res = self.client.post(
             "/api/subscription/checkout/",
-            {"plan": "silver", "method": "apple_pay"},
+            {"plan": "gold", "method": "card", "pay_mode": "full"},
             format="json",
         )
-        self.assertEqual(res.status_code, 201, res.data)
-        payment = Payment.objects.get(student=self.student)
-        self.assertEqual(payment.method, Payment.Method.CARD)
-        self.assertEqual(res.data["purchase"]["currency"], "SAR")
-        self.assertEqual(res.data["purchase"]["plan_name"], "الباقة الفضية")
-
-        mine = self.client.get("/api/subscription/")
-        self.assertEqual(mine.status_code, 200, mine.data)
-        ids = [row["transaction_id"] for row in mine.data["successful_payments"]]
-        self.assertIn(str(payment.id), ids)
+        self.assertEqual(res.status_code, 503, res.data)
+        self.assertFalse(Payment.objects.filter(student=self.student).exists())
 
     @override_settings(STUDENT_PAYMENTS_ENABLED=True)
     def test_wallet_method_rejected(self):

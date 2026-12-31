@@ -1,7 +1,7 @@
 from django.db.models import Count, Q
 from rest_framework import serializers
 
-from core.access import lesson_is_free_preview, user_has_full_content_access
+from core.access import lesson_is_free_preview, student_subject_allowed, user_has_full_content_access
 from core.time_rules import lesson_is_schedule_locked
 from .models import Lesson, LessonSection, Subject
 
@@ -38,6 +38,13 @@ class LessonSectionSerializer(serializers.ModelSerializer):
     def get_is_locked(self, obj):
         request = self.context.get("request")
         user = getattr(request, "user", None) if request else None
+        if user is not None and not student_subject_allowed(user, obj.lesson.subject):
+            return True
+        if getattr(user, "is_student", False):
+            from billing.plan_engine import season_closed
+
+            if season_closed(user):
+                return True
         if user_has_full_content_access(user):
             return False
         return not lesson_is_free_preview(obj.lesson)
@@ -98,6 +105,13 @@ class LessonListSerializer(serializers.ModelSerializer):
     def get_is_locked(self, obj):
         request = self.context.get("request")
         user = getattr(request, "user", None) if request else None
+        if user is not None and not student_subject_allowed(user, obj.subject):
+            return True
+        if getattr(user, "is_student", False):
+            from billing.plan_engine import season_closed
+
+            if season_closed(user):
+                return True
         if user_has_full_content_access(user):
             return False
         return not lesson_is_free_preview(obj)
@@ -108,6 +122,10 @@ class LessonListSerializer(serializers.ModelSerializer):
         return lesson_is_schedule_locked(user, obj)
 
     def get_lock_label(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None) if request else None
+        if user is not None and not student_subject_allowed(user, obj.subject):
+            return "غير مشمولة في خطتك"
         if not self.get_schedule_locked(obj):
             return ""
         from core.time_rules import lesson_unlock_datetime, to_riyadh
@@ -132,8 +150,23 @@ class LessonListSerializer(serializers.ModelSerializer):
                 "نوفمبر",
                 "ديسمبر",
             )
-            label = f"يفتح يوم {local.day} {months[local.month]}"
-            return label
+            from django.utils import timezone
+
+            today = timezone.localtime(timezone.now()).date()
+            try:
+                from zoneinfo import ZoneInfo
+
+                today = timezone.now().astimezone(ZoneInfo("Asia/Riyadh")).date()
+            except Exception:
+                pass
+            hour = local.hour
+            minute = local.minute
+            suffix = "ص" if hour < 12 else "م"
+            hour12 = hour % 12 or 12
+            clock = f"{hour12}:{minute:02d} {suffix}"
+            if local.date() == today:
+                return f"يفتح اليوم بعد حصة {clock}"
+            return f"يفتح يوم {local.day} {months[local.month]} بعد حصة {clock}"
         return "لم يُحدد موعد الحصة بعد في جدول مجموعتك"
 
     def get_sections_count(self, obj):

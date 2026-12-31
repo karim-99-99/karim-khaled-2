@@ -22,9 +22,8 @@ export default function RefundPolicy() {
               links (student pays each due invoice). Plans do not auto-renew.
             </li>
             <li>
-              Students may receive a <strong>free trial of {trial} days</strong> (or{" "}
-              {BUSINESS.freeTrialDaysAlt} days when set by admin) before the first paid
-              installment.
+              Students activate a <strong>free week of {trial} days</strong> themselves
+              from the features page. The free week opens the first lesson of each subject.
             </li>
             <li>
               <strong>No cash refund after the free trial ends.</strong> Any installment
@@ -83,9 +82,8 @@ export default function RefundPolicy() {
 
       <LegalSection title="٢. الفترة التجريبية المجانية">
         <p>
-          يحق للمدير تفعيل تجربة مجانية لمدة{" "}
-          <strong>{trial} أيام</strong> (أو {BUSINESS.freeTrialDaysAlt} أيام حسب قرار
-          الإدارة). بعد التسجيل يوجَّه الطالب إلى تيليجرام خدمة العملاء لطلب التفعيل:{" "}
+          الطالب يفعّل أسبوعه المجاني بنفسه من صفحة المميزات لمدة{" "}
+          <strong>{trial} أيام</strong>. الأسبوع المجاني يفتح أول درس من كل مادة. الدعم على تيليجرام:{" "}
           <a href={tg} target="_blank" rel="noreferrer" dir="ltr">
             {BUSINESS.supportTelegram}
           </a>

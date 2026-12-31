@@ -18,7 +18,7 @@ export const BUSINESS = {
   supportPhone: "",
   supportWhatsapp: "",
   supportTelegram: "@MARAMEDU0",
-  supportHours: "يومياً من ١٠ صباحاً حتى ١٠ مساءً (بتوقيت السعودية)",
+  supportHours: "يومياً من 10 صباحاً حتى 10 مساءً (بتوقيت السعودية)",
   supportHoursEn: "daily, 10:00–22:00 Saudi time (Asia/Riyadh)",
   responseTime: "خلال يوم عمل واحد",
   // Public-facing copy for Saudi students (medium #36).

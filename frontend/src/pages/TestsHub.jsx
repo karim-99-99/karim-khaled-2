@@ -39,8 +39,9 @@ export default function TestsHub() {
     }
   }
 
-  const solved = teacherTests.filter((t) => t.solved || t.my_score != null || t.status === "solved");
-  const upcoming = teacherTests.filter((t) => t.is_upcoming || t.status === "upcoming");
+  const closed = (t) => t.closes_at && new Date(t.closes_at).getTime() < Date.now();
+  const solved = teacherTests.filter((t) => t.solved || t.my_score != null || t.status === "solved" || closed(t));
+  const upcoming = teacherTests.filter((t) => !closed(t) && (t.is_upcoming || t.status === "upcoming" || (t.opens_at && new Date(t.opens_at).getTime() > Date.now())));
   const available = teacherTests.filter(
     (t) => !solved.includes(t) && !upcoming.includes(t)
   );

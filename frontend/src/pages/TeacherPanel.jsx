@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { teachableSubjectIds } from "../auth/teacherScope";
 import client from "../api/client";
 import { joinLiveSession } from "../utils/joinLiveSession";
+import { classesTodayLabel, groupsLabel } from "../utils/arabicCount";
 import { toArabicDigits } from "../utils/sessionDate";
 import {
   DEFAULT_LOGO,
@@ -45,23 +46,32 @@ function statusPillClass(key) {
 
 export default function TeacherPanel() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [joiningId, setJoiningId] = useState(null);
+  const [ratingChoices, setRatingChoices] = useState([]);
   const [remindMsg, setRemindMsg] = useState("");
   const [tick, setTick] = useState(0);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError("");
+  const load = useCallback((soft = false) => {
+    if (!soft) setLoading(true);
+    if (!soft) setError("");
     client
       .get("/teacher/home/")
-      .then((res) => setData(res.data))
+      .then((res) => {
+        setData(res.data);
+        setError("");
+      })
       .catch((e) => {
-        setError(e.response?.data?.detail || "تعذّر تحميل رئيسية المدرس");
-        setData(null);
+        setError(
+          soft
+            ? "تعذّر التحديث، نحاول مرة أخرى"
+            : e.response?.data?.detail || "تعذّر تحميل رئيسية المدرس",
+        );
+        if (!soft) setData(null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -77,7 +87,7 @@ export default function TeacherPanel() {
 
   // Soft refresh every 30s so live/join state stays current
   useEffect(() => {
-    const id = window.setInterval(load, 30000);
+    const id = window.setInterval(() => load(true), 30000);
     return () => window.clearInterval(id);
   }, [load]);
 
@@ -118,7 +128,8 @@ export default function TeacherPanel() {
     }
   }
 
-  async function handleRemind(studentId) {
+  async function handleRemind(studentId, studentName) {
+    if (!window.confirm(`إرسال تذكير لولي أمر ${studentName || "الطالب"}؟`)) return;
     setRemindMsg("");
     try {
       const res = await client.post(`/teacher/students/${studentId}/remind/`, {
@@ -257,8 +268,8 @@ export default function TeacherPanel() {
         <div className="kpi">
           <span className="ic">📅</span>
           <div>
-            <b>{toArabicDigits(kpis.classes_today ?? 0)}</b>
-            <small>حصص اليوم</small>
+            <b>{classesTodayLabel(kpis.classes_today ?? 0)}</b>
+            <small>اليوم</small>
           </div>
         </div>
         <div className="kpi">
@@ -266,7 +277,7 @@ export default function TeacherPanel() {
           <div>
             <b>{toArabicDigits(kpis.students ?? 0)}</b>
             <small>
-              طالب في {toArabicDigits(kpis.groups ?? 0)} مجموعات
+              {groupsLabel(kpis.groups ?? 0)}
             </small>
           </div>
         </div>
@@ -277,14 +288,39 @@ export default function TeacherPanel() {
             <small>إنجاز الواجبات والتجميعات</small>
           </div>
         </div>
-        <div className="kpi">
+        <button
+          type="button"
+          className="kpi"
+          style={{ border: 0, background: "transparent", textAlign: "inherit", cursor: "pointer" }}
+          onClick={() => {
+            const ids = kpis.needs_rating_ids || [];
+            if (ids.length === 1) navigate(`/teacher/sessions/${ids[0]}/rate`);
+            else if (ids.length > 1) setRatingChoices(ids);
+          }}
+        >
           <span className="ic">⭐</span>
           <div>
             <b className="kpi-red">{toArabicDigits(kpis.needs_rating ?? 0)}</b>
             <small>حصة تحتاج تقييم</small>
           </div>
-        </div>
+        </button>
       </div>
+
+      {ratingChoices.length > 1 ? (
+        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <b>حصص تحتاج تقييم</b>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+            {ratingChoices.map((id) => {
+              const row = myClasses.find((item) => item.id === id);
+              return (
+                <Link key={id} className="btn btn-secondary" to={`/teacher/sessions/${id}/rate`}>
+                  {row ? `${row.title} · ${row.group_name}` : `حصة ${id}`}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div className="two">
         <div className="card">
@@ -453,7 +489,7 @@ export default function TeacherPanel() {
                         <button
                           type="button"
                           className="btn soft"
-                          onClick={() => handleRemind(s.id)}
+                          onClick={() => handleRemind(s.id, s.full_name)}
                         >
                           تذكير
                         </button>
@@ -472,7 +508,7 @@ export default function TeacherPanel() {
           <p className="empty">لا طلاب في هذا الفلتر.</p>
         )}
         <p className="mut sm" style={{ marginTop: 14 }}>
-          &quot;تذكير&quot; = رسالة تليجرام لولي الأمر بالمهام المتأخرة (مهمة 33).
+          &quot;تذكير&quot; = رسالة تليجرام لولي الأمر بالمهام المتأخرة.
         </p>
       </div>
     </div>

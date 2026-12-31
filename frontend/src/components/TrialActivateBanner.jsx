@@ -8,7 +8,7 @@ export default function TrialActivateBanner() {
   if (!needsTrialActivation(user)) return null;
   return (
     <div className="trial-cta">
-      <p>فعّل أسبوعك المجاني عشان تفتح المهام والجدول والحصص المباشرة.</p>
+      <p>فعّل أسبوعك المجاني عشان يفتح لك أول درس من كل مادة.</p>
       <Link to="/activate">فعّل الأسبوع المجاني</Link>
     </div>
   );

@@ -266,8 +266,26 @@ def mark_installment_paid(
 
     now = timezone.now()
     profile = StudentBillingProfile.objects.select_for_update().get(pk=row.profile_id)
+    earlier = (
+        profile.installments.exclude(status=InstallmentInvoice.Status.VOID)
+        .exclude(status=InstallmentInvoice.Status.PAID)
+        .filter(number__lt=row.number)
+        .order_by("number")
+        .first()
+    )
+    if earlier is not None:
+        row = earlier
+    ref = (reference or row.stripe_invoice_id or f"INSTALLMENT-{row.id}")[:120]
+    existing = Payment.objects.filter(
+        gateway_reference=ref, status=Payment.Status.SUCCESS, voided_at__isnull=True
+    ).first()
+    if existing:
+        return row
     amount = row.amount
-    ref = reference or row.stripe_invoice_id or f"INSTALLMENT-{row.id}"
+    is_test = False
+    if stripe_invoice is not None:
+        live = stripe_invoice.get("livemode")
+        is_test = not (live is True or str(live).lower() in ("true", "1"))
 
     sub = (
         profile.student.subscriptions.filter(end_date__gte=timezone.localdate())
@@ -281,7 +299,9 @@ def mark_installment_paid(
         method=Payment.Method.STRIPE,
         amount=amount,
         status=Payment.Status.SUCCESS,
-        gateway_reference=ref[:120],
+        gateway_reference=ref,
+        pay_kind="installment",
+        is_test=is_test,
         paid_at=now,
     )
 
@@ -297,18 +317,21 @@ def mark_installment_paid(
 
     if row.number == 1:
         profile.installment_1_paid_at = now
-        # Extend gold access through end of cohort (installment 3 due + buffer year days).
-        days = int((getattr(settings, "SUBSCRIPTION_DAYS", {}) or {}).get("gold", 365))
+        from billing.plan_engine import lock_student_plan, season_end_for
+
+        lock_student_plan(profile.student)
+        season_end = season_end_for(profile.student)
         today = timezone.localdate()
         if sub:
-            sub.end_date = max(sub.end_date, today + timedelta(days=days))
-            sub.save(update_fields=["end_date"])
+            sub.end_date = season_end
+            sub.plan = Subscription.Plan.GOLD
+            sub.save(update_fields=["end_date", "plan"])
         else:
             Subscription.objects.create(
                 student_id=profile.student_id,
                 plan=Subscription.Plan.GOLD,
                 start_date=today,
-                end_date=today + timedelta(days=days),
+                end_date=season_end,
             )
     elif row.number == 2:
         profile.installment_2_paid_at = now
@@ -328,15 +351,20 @@ def refresh_overdue_freezes(*, profile_id: int | None = None) -> int:
     Freeze new lesson unlocks when installment 2 or 3 is overdue and unpaid.
     Installment 1 overdue does not freeze (student still on/after trial pay wall).
     """
-    today = timezone.localdate()
+    from billing.clock import billing_today
+
+    today = billing_today()
     qs = StudentBillingProfile.objects.all()
     if profile_id:
         qs = qs.filter(id=profile_id)
 
     frozen = 0
     for profile in qs:
+        from billing.clock import billing_today
+
+        today = billing_today()
         overdue_later = profile.installments.filter(
-            number__in=[2, 3],
+            number__gte=2,
             due_date__lt=today,
         ).exclude(status=InstallmentInvoice.Status.PAID).exclude(
             status=InstallmentInvoice.Status.VOID

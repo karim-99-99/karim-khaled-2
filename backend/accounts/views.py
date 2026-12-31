@@ -50,6 +50,9 @@ class MeView(generics.RetrieveUpdateAPIView):
 @permission_classes([permissions.IsAuthenticated])
 def change_password(request):
     """Change password: requires current password, then new password + confirm."""
+    token = getattr(request, "auth", None)
+    if token is not None and token.get("via_admin"):
+        return Response({"detail": "تغيير كلمة المرور مقفول من جلسة المدير"}, status=403)
     serializer = ChangePasswordSerializer(
         data=request.data, context={"request": request}
     )
@@ -118,7 +121,7 @@ def admin_accounts(request):
 
     students = []
     for u in (
-        User.objects.filter(role=User.Role.STUDENT)
+        User.objects.filter(role=User.Role.STUDENT, is_test_student=False)
         .select_related("billing_profile")
         .prefetch_related(
             Prefetch(
@@ -474,9 +477,9 @@ def set_user_password(request, user_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
     password = (request.data.get("password") or "").strip()
-    if len(password) < 6:
+    if len(password) < 8:
         return Response(
-            {"detail": "كلمة المرور يجب أن تكون 6 أحرف على الأقل"},
+            {"detail": "كلمة المرور يجب أن تكون 8 أحرف على الأقل"},
             status=status.HTTP_400_BAD_REQUEST,
         )
     user.set_password(password)
@@ -510,6 +513,14 @@ def delete_user(request, user_id):
             {"detail": "لا يمكن حذف حساب مدير"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    if user.role == User.Role.STUDENT:
+        from .admin_students import student_delete_blocked
+
+        blocked = student_delete_blocked(
+            user, request.data.get("confirm_name") or request.query_params.get("confirm_name")
+        )
+        if blocked:
+            return Response({"detail": blocked}, status=status.HTTP_400_BAD_REQUEST)
 
     detail = {
         "deleted_id": user.id,

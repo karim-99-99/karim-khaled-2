@@ -10,8 +10,18 @@ import {
   sessionDisplayTitle,
   sessionJoinUi,
 } from "../utils/sessionDate";
+import { formatDay } from "../utils/displayFormat";
 
 const DAY_NAMES = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
+
+function teacherJoinSoon(startTime) {
+  if (!startTime) return false;
+  const start = new Date(startTime).getTime();
+  if (Number.isNaN(start)) return false;
+  const now = Date.now();
+  const sameDay = riyadhKey(startTime) === riyadhKey(new Date());
+  return sameDay && now >= start - 30 * 60 * 1000 && now <= start + 3 * 60 * 60 * 1000;
+}
 
 function riyadhKey(value) {
   const date = value instanceof Date ? value : new Date(value);
@@ -138,7 +148,7 @@ export default function Schedule() {
         </div>
       </div>
       <p style={{ color: "var(--text-muted)", marginTop: -12 }}>
-        {isoDate(week)} — {isoDate(addDays(week, 6))} · توقيت السعودية
+        {formatDay(isoDate(week))} — {formatDay(isoDate(addDays(week, 6)))} · توقيت السعودية
       </p>
 
       {joinMsg && <div className="banner" style={{ marginBottom: 12 }}>{joinMsg}</div>}
@@ -191,7 +201,7 @@ export default function Schedule() {
                   <div className="session-number" aria-label={`الحصة رقم ${s.session_number}`}>
                     {s.session_number ?? "—"}
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="session-card__body" style={{ flex: 1, minWidth: 0 }}>
                     <div className="session-date session-date--stack">
                       <div className="session-date__dayline">
                         <span className="session-date__weekday">{when.weekday}</span>
@@ -232,11 +242,11 @@ export default function Schedule() {
                       <div style={{ marginTop: 8 }}>
                         <span className="badge badge-present">المدرس داخل الحصة ✓</span>
                       </div>
-                    ) : (
+                    ) : teacherJoinSoon(s.start_time) ? (
                       <div style={{ marginTop: 8 }}>
                         <span className="badge" style={{ opacity: 0.75 }}>المدرس لم يدخل الحصة بعد</span>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                   {hasLive && joinUi.canJoin ? (
                     <button

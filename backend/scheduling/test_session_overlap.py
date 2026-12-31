@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from catalog.models import Subject
+from catalog.models import Lesson, Subject
 from groups.models import GroupTeacher, StudyGroup
 from scheduling.models import Session, TeacherAvailability
 from scheduling.weeks import saturday_of
@@ -40,6 +40,8 @@ class SessionOverlapTests(TestCase):
         self.g2 = StudyGroup.objects.create(name="مجموعة ب-ov")
         GroupTeacher.objects.create(group=self.g1, teacher=self.teacher, subject=self.bio)
         GroupTeacher.objects.create(group=self.g2, teacher=self.teacher, subject=self.chem)
+        self.bio_lesson = Lesson.objects.create(subject=self.bio, title="درس أحياء", order_number=1)
+        self.chem_lesson = Lesson.objects.create(subject=self.chem, title="درس كيمياء", order_number=1)
         self.client.force_authenticate(user=self.admin)
 
     def _at(self, hour, minute=0):
@@ -71,6 +73,7 @@ class SessionOverlapTests(TestCase):
                 "subject": subject.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": duration,
+                "lesson": self.bio_lesson.id if subject.id == self.bio.id else self.chem_lesson.id,
             },
             format="json",
         )
@@ -88,7 +91,8 @@ class SessionOverlapTests(TestCase):
             duration=60,
             expect_status=400,
         )
-        self.assertIn("متعارضة", str(res.data))
+        self.assertIn("مع", str(res.data))
+        self.assertIn("مجموعة أ-ov", str(res.data))
         self.assertEqual(Session.objects.filter(teacher=self.teacher).count(), 1)
 
     def test_rejects_long_session_covering_later_slot(self):
@@ -101,7 +105,7 @@ class SessionOverlapTests(TestCase):
             duration=60,
             expect_status=400,
         )
-        self.assertIn("متعارضة", str(res.data))
+        self.assertIn("مع", str(res.data))
 
     def test_confirm_overlap_cannot_bypass_teacher_conflict(self):
         start = self._at(16)
@@ -115,6 +119,7 @@ class SessionOverlapTests(TestCase):
                 "subject": self.chem.id,
                 "start_time": self._at(16, 30).isoformat(),
                 "duration_minutes": 60,
+                "lesson": self.chem_lesson.id,
                 "confirm_overlap": True,
             },
             format="json",

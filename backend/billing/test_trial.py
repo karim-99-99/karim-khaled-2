@@ -47,7 +47,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertFalse(res.data["billing"]["can_request_trial"])
         self.assertTrue(res.data["billing"]["first_lesson_only"])
         self.assertTrue(self.student.has_active_subscription)
-        self.assertTrue(
+        self.assertFalse(
             Payment.objects.filter(
                 student=self.student, gateway_reference="SELF-TRIAL"
             ).exists()
@@ -61,7 +61,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertTrue(res2.data["billing"]["trial_active"])
         self.assertEqual(
             Payment.objects.filter(student=self.student, method=Payment.Method.TRIAL).count(),
-            1,
+            0,
         )
 
     def test_admin_activate_with_explicit_dates(self):
@@ -105,7 +105,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertEqual(extend.data["billing"]["trial_days"], 15)
         self.assertEqual(
             Payment.objects.filter(student=self.student, method=Payment.Method.TRIAL).count(),
-            1,
+            0,
         )
 
         cancel = self.client.post(
@@ -148,7 +148,7 @@ class FreeTrialActivationTests(TestCase):
         self.assertEqual(profile.installment_2_due.isoformat(), "2027-03-01")
         self.assertEqual(profile.installment_3_due.isoformat(), "2027-04-01")
         self.assertEqual(sub.plan, Subscription.Plan.GOLD)
-        self.assertTrue(
+        self.assertFalse(
             Payment.objects.filter(
                 student=self.student, gateway_reference="ADMIN-TRIAL"
             ).exists()
@@ -205,11 +205,11 @@ class FreeTrialActivationTests(TestCase):
         self.assertFalse(payload["trial_active"])
         self.assertTrue(payload["trial_ended"])
 
-    def test_register_starts_free_trial_immediately(self):
+    def test_register_does_not_start_free_trial(self):
         res = self.client.post(
             "/api/auth/register/",
             {
-                "full_name": "طالب جديد",
+                "full_name": "طالب جديد للتجربة",
                 "phone": "0500000099",
                 "email": "new-signup@test.local",
                 "password": "Passw0rd!",
@@ -224,16 +224,16 @@ class FreeTrialActivationTests(TestCase):
         self.assertEqual(res.status_code, 201, res.data)
         student = User.objects.get(email="new-signup@test.local")
         payload = billing_payload(student)
-        self.assertTrue(payload["trial_active"])
-        self.assertTrue(student.has_active_subscription)
+        self.assertFalse(payload["trial_active"])
+        self.assertFalse(student.has_active_subscription)
         login = self.client.post(
             "/api/auth/login/",
             {"email": "new-signup@test.local", "password": "Passw0rd!"},
             format="json",
         )
         self.assertEqual(login.status_code, 200, login.data)
-        self.assertTrue(login.data["user"]["billing"]["trial_active"])
-        self.assertTrue(login.data["user"]["has_active_subscription"])
+        self.assertFalse(login.data["user"]["billing"]["trial_active"])
+        self.assertFalse(login.data["user"]["has_active_subscription"])
 
     def test_signup_trial_keeps_remaining_days_from_creation(self):
         created = timezone.now() - timedelta(days=2)

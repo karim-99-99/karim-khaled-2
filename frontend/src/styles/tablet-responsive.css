@@ -1,5 +1,145 @@
 /* Tablet / iPad / phone — designed layouts, not only “not broken”. */
 
+main.container--bleed:has(.breadcrumb) {
+  padding: 24px;
+}
+
+main.container {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (min-width: 901px) {
+  .nav a[href="/profile"] {
+    display: none;
+  }
+}
+
+.consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.consent-row input {
+  width: auto;
+  margin-top: 4px;
+  flex: none;
+}
+
+main.container:has(.tests-hub) {
+  padding-inline: 16px;
+}
+
+.tests-hub,
+.exams-exact {
+  padding-inline: 0;
+}
+
+.session-card .session-date,
+.session-card .session-date__names {
+  width: 100%;
+}
+
+@media (max-width: 700px) {
+  .session-card.session-skin {
+    flex-wrap: wrap !important;
+    align-items: stretch !important;
+  }
+
+  .session-card__body {
+    flex: 1 1 180px !important;
+    width: calc(100% - 72px);
+    min-width: 0;
+  }
+
+  .session-card.session-skin .btn {
+    width: 100%;
+  }
+
+  .session-date__time,
+  .session-date__hijri,
+  .session-date__gregorian {
+    white-space: nowrap;
+  }
+}
+
+.session-date__dayline {
+  gap: 12px;
+}
+
+@media (max-width: 430px) {
+  .handoff-landing a[aria-label="الدعم الفني على تيليجرام"] > span:last-child {
+    display: none !important;
+  }
+
+  .handoff-landing a[aria-label="الدعم الفني على تيليجرام"] {
+    position: fixed !important;
+    left: 8px !important;
+    right: auto !important;
+    bottom: 78px !important;
+  }
+
+  .handoff-landing section,
+  .handoff-landing footer {
+    padding-left: 72px !important;
+    box-sizing: border-box;
+  }
+
+  .handoff-landing div[style*="width: 390px"] {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .handoff-landing .f2 {
+    left: 8px !important;
+    right: auto !important;
+  }
+}
+
+main.container,
+main .grid,
+main .two,
+main .lay,
+main .two > *,
+main .lay > *,
+.thome,
+.thome .th,
+.tclasses,
+.tavail {
+  min-width: 0;
+  max-width: 100%;
+}
+
+main table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+@media (max-width: 900px) {
+  main div[style*="grid-template-columns: minmax"],
+  main div[style*="grid-template-columns:minmax"],
+  main .stack-on-phone,
+  main div[style*="grid-template-columns: 1fr 1fr 1fr"],
+  main div[style*="grid-template-columns:1fr 1fr 1fr"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .thome .th,
+  .thome .next,
+  .tclasses .row,
+  .filter-row {
+    flex-wrap: wrap;
+  }
+
+  .thome .th .btn,
+  .thome .next .btn {
+    width: 100%;
+  }
+}
+
+
 html,
 body {
   overflow-x: clip;
@@ -55,6 +195,15 @@ body {
 .collections-exact .sb > a {
   flex: 1 1 12rem;
   min-width: min(100%, 12rem);
+}
+
+.foundation-exact .ls > a.ar,
+.foundation-exact .ls a.ar {
+  flex: 0 0 46px !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  max-width: 46px !important;
+  height: 46px !important;
 }
 
 .foundation-exact .ls b,
@@ -503,11 +652,15 @@ body {
   .tabbar a {
     flex: 1;
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     color: #64748b;
+    min-height: 44px;
     padding: 8px 2px;
     text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .tabbar a.active {
@@ -600,8 +753,8 @@ body {
   }
 
   .lesson-exact .hstats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     width: 100%;
   }

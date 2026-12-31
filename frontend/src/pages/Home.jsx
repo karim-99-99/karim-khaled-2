@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import client from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { filterSubjectsForUser } from "../auth/teacherScope";
@@ -31,6 +31,8 @@ export default function Home() {
   const isGold = Boolean(user?.is_gold) || isTeacher || isAdmin;
   const isSilver = Boolean(user?.is_silver);
   const showMarketing = !user || (user.role === "student" && !user.has_active_subscription);
+  if (user?.role === "teacher") return <Navigate to="/teacher" replace />;
+  if (user?.role === "admin") return <Navigate to="/admin" replace />;
   const showStudentDash = isSubscribed;
   const showGoldHome = isSubscribed && isGold && !isSilver;
 
@@ -145,7 +147,7 @@ export default function Home() {
     };
   });
 
-  const ctaTo = user ? "/subscription" : "/register";
+  const ctaTo = "/activate";
   const courseTo = user ? "/courses" : "/login";
   // Daily tasks come from Tasks admin (phase 2) — empty until linked
   const homeworkTasks = dailyTasks.filter((t) => t.type === "homework");
@@ -246,7 +248,8 @@ export default function Home() {
       (t) =>
         !(t.solved || t.my_score != null || t.status === "solved") &&
         !(t.is_upcoming || t.status === "upcoming") &&
-        t.status !== "closed",
+        t.status !== "closed" &&
+        !(t.closes_at && new Date(t.closes_at).getTime() < Date.now()),
     );
     if (open.length) return open.slice(0, 1);
     // Required #5: show nearest upcoming when nothing is open yet.
@@ -274,14 +277,16 @@ export default function Home() {
 
   return (
     <div className={showStudentDash ? "dash-exact" : "home-page home-page--dash"}>
+      {user?.role === "student" && !user?.guardian_phone ? (
+        <div className="banner" style={{ marginBottom: 16 }}>رقم ولي الأمر ناقص. <Link to="/profile">أضفه من حسابي</Link></div>
+      ) : null}
       {onFreeWeek ? (
         <div className="trial-home-strip" role="status">
           <div className="trial-home-strip__badge">الاشتراك المجاني</div>
           <p className="trial-home-strip__lead">أنت الآن على الاشتراك المجاني.</p>
           <ul className="trial-home-strip__list">
             <li>يمكنك مشاهدة شرح المعلمين المسجّل للحصة الأولى لكل مادة.</li>
-            <li>يمكنك حل تجميعات الفصل الأول لكل مادة.</li>
-            <li>سيتم التواصل معك لتحديد المواعيد الخاصة بك في الحصص المباشرة مع المعلمين.</li>
+            <li>أول درس من كل مادة بتجميعاته وواجبه.</li>
           </ul>
           <Link className="trial-home-strip__link" to="/courses">
             ادخل الدورات ←
@@ -541,7 +546,7 @@ export default function Home() {
             ))}
           </section>
           <div className="final">
-            <img src="/maram-real.png?v=4" alt="" />
+            <img src="/maram-real.webp" alt="" />
             <div className="txt">
               <h2>دورة المراجعة النهائية</h2>
               <p>مراجعة شاملة لكل المواد قبل اختبار التحصيلي</p>

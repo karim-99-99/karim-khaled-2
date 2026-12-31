@@ -1,6 +1,7 @@
 # Python / Django
 backend/.venv/
 backend/db.sqlite3
+backend/backups/
 backend/**/__pycache__/
 *.pyc
 .env

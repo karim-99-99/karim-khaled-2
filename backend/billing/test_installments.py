@@ -85,6 +85,7 @@ class InstallmentPathTests(TestCase):
         self.assertTrue(profile.content_unlock_frozen)
         self.assertIsNotNone(profile.content_unlock_frozen_at)
 
+        mark_installment_paid(profile.installments.get(number=1), reference="TEST-INV-1")
         mark_installment_paid(row2, reference="TEST-INV-2")
         profile.refresh_from_db()
         self.assertFalse(profile.content_unlock_frozen)

@@ -21,6 +21,8 @@ class SessionSerializer(serializers.ModelSerializer):
     join_mode = serializers.SerializerMethodField()
     can_join = serializers.SerializerMethodField()
     join_hint = serializers.SerializerMethodField()
+    teacher_joined_at = serializers.SerializerMethodField()
+    teacher_lateness = serializers.SerializerMethodField()
     is_extra = serializers.BooleanField(read_only=True)
     # datetime-local has no offset. Always read and write it as Asia/Riyadh,
     # so a class entered for today is not stored as the next Riyadh day.
@@ -55,6 +57,9 @@ class SessionSerializer(serializers.ModelSerializer):
             "join_hint",
             "teacher_joined_zoom",
             "teacher_joined_zoom_at",
+            "teacher_joined_at",
+            "ended_at",
+            "teacher_lateness",
             "status",
             "session_number",
             "my_attendance",
@@ -74,6 +79,9 @@ class SessionSerializer(serializers.ModelSerializer):
             "attendance_summary",
             "teacher_joined_zoom",
             "teacher_joined_zoom_at",
+            "teacher_joined_at",
+            "ended_at",
+            "teacher_lateness",
             "bbb_meeting_id",
             "bbb_configured",
             "join_mode",
@@ -84,6 +92,14 @@ class SessionSerializer(serializers.ModelSerializer):
     def get_subject_theme_key(self, obj):
         subject = getattr(obj, "subject", None)
         return getattr(subject, "theme_key", "") or ""
+
+    def get_teacher_joined_at(self, obj):
+        return obj.teacher_joined_zoom_at
+
+    def get_teacher_lateness(self, obj):
+        from scheduling.lateness import teacher_lateness
+
+        return teacher_lateness(obj)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -325,6 +341,15 @@ class SessionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"title_override": "عنوان الحصة الإضافية مطلوب (يكتبه المدير)."}
             )
+        lesson = attrs.get("lesson", getattr(self.instance, "lesson", None))
+        if (
+            (self.instance is None or not getattr(self.instance, "pk", None))
+            and session_type != Session.SessionType.EXTRA
+            and not lesson
+        ):
+            raise serializers.ValidationError({"lesson": "اختر الدرس"})
+        if lesson and subject and getattr(lesson, "subject_id", None) not in (None, getattr(subject, "id", subject)):
+            raise serializers.ValidationError({"lesson": "الدرس لا يتبع المادة المختارة"})
         if not start:
             return attrs
 
@@ -370,6 +395,11 @@ class SessionSerializer(serializers.ModelSerializer):
                 or f"#{row.id}"
             )
 
+        def _clock(moment):
+            hour = moment.hour
+            suffix = "ص" if hour < 12 else "م"
+            return f"{hour % 12 or 12}:{moment.minute:02d} {suffix}"
+
         def _when(row):
             local = row.start_time
             try:
@@ -378,7 +408,8 @@ class SessionSerializer(serializers.ModelSerializer):
                 local = to_riyadh(row.start_time) or row.start_time
             except Exception:
                 pass
-            return local.strftime("%Y-%m-%d %H:%M")
+            end_local = local + timedelta(minutes=row.duration_minutes or 60)
+            return f"{_clock(local)} - {_clock(end_local)}"
 
         # Include long sessions that started earlier but still cover this slot.
         lookback = start - timedelta(hours=36)
@@ -389,9 +420,9 @@ class SessionSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {
                         "start_time": (
-                            f"لا يمكن جدولة حصة متعارضة مع حصة «{_label(row)}» "
-                            f"لنفس المدرس ({_when(row)}). "
-                            "اختر وقتاً لا يتداخل مع أي حصة أخرى للمدرس في أي مجموعة أو مادة."
+                            f"{getattr(row.teacher, 'full_name', '') or 'المدرس'} مع "
+                            f"{getattr(row.group, 'name', '') or 'مجموعة أخرى'} "
+                            f"من {_when(row)}"
                         )
                     }
                 )
@@ -443,6 +474,11 @@ class SessionSerializer(serializers.ModelSerializer):
                 )
             )
             blocked = any(row.start_time < et and row.end_time > st for row in closed)
+            from scheduling.locks import group_is_locked
+
+            group_id = attrs.get("group").id if attrs.get("group") is not None else getattr(self.instance, "group_id", None)
+            if group_id and group_is_locked(group_id, local_start.date(), st, et):
+                blocked = True
             if blocked:
                 raise serializers.ValidationError(
                     {
@@ -500,12 +536,17 @@ class TeacherAvailabilitySerializer(serializers.ModelSerializer):
         end = attrs.get("end_time", getattr(self.instance, "end_time", None))
         if weekday is None or not start or not end:
             raise serializers.ValidationError("اليوم والوقت مطلوبان")
+        if str(attrs.get("end_time") or "") in ("24:00", "24:00:00"):
+            from datetime import time as dt_time
+
+            end = dt_time(23, 59)
+            attrs["end_time"] = end
         if end <= start:
             raise serializers.ValidationError("وقت النهاية يجب أن يكون بعد البداية")
         win_start, win_end = TeacherAvailability.allowed_window(int(weekday))
         if start < win_start or end > win_end:
             raise serializers.ValidationError(
-                "خارج النافذة المسموحة: الجمعة/السبت 12–23، وباقي الأيام 16–23 (توقيت السعودية)."
+                "خارج النافذة المسموحة: من 9 صباحًا إلى 12 منتصف الليل (توقيت السعودية)."
             )
         from datetime import datetime, date
 

@@ -279,6 +279,8 @@ def is_lesson_unlocked(user, lesson, now=None) -> bool:
         return False
     if getattr(user, "is_teacher", False) or getattr(user, "is_admin_role", False):
         return True
+    if getattr(user, "is_test_student", False):
+        return True
     if not getattr(user, "is_student", False):
         return True
     if student_on_free_trial_preview(user):
@@ -372,8 +374,18 @@ def eligible_lesson_ids_for_simulator(user, subject_ids, now=None) -> list[int] 
         return []
     if getattr(user, "is_teacher", False) or getattr(user, "is_admin_role", False):
         return None
+    if getattr(user, "is_test_student", False):
+        return None
     if is_silver_student(user) or not is_gold_student(user):
         return None
+    from core.access import student_on_free_trial_preview
+
+    if student_on_free_trial_preview(user):
+        return list(
+            Lesson.objects.filter(
+                subject_id__in=subject_ids, is_archived=False, order_number=1
+            ).values_list("id", flat=True)
+        )
     allowed = []
     for sid in subject_ids:
         ended = _foundation_ended_count(user, sid, now=now)

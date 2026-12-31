@@ -32,6 +32,8 @@ def active_plan_code(user) -> str | None:
         return None
     if getattr(user, "is_teacher", False) or getattr(user, "is_admin_role", False):
         return "staff"
+    if getattr(user, "is_test_student", False):
+        return "gold"
     sub = getattr(user, "active_subscription", None)
     if not sub:
         return None

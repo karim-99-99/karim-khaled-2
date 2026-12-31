@@ -63,10 +63,15 @@
 }
 @media (max-width:699px){
  .foundation-exact .ls{flex-wrap:wrap}
- .foundation-exact .ls > a,
+ .foundation-exact .ls > a:not(.ar),
  .foundation-exact .ls > b{
   flex:1 1 100%;
   min-width:0;
   width:100%;
+ }
+ .foundation-exact .ls > a.ar{
+  flex:0 0 46px;
+  width:46px;
+  height:46px;
  }
 }

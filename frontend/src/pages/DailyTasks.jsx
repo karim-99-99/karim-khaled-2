@@ -246,7 +246,7 @@ export default function DailyTasks() {
                   </div>
                 ) : (
                   <div className="mut" style={{ fontSize: 12, margin: "18px 0" }}>
-                    لا مهام
+                    {d.has_class || d.status === "class" ? "حصة" : "لا مهام"}
                   </div>
                 )}
                 {names.map((n) => (
@@ -309,7 +309,7 @@ export default function DailyTasks() {
           <span className="mut">آخر أيام فيها حصص</span>
         </div>
         {!pastRows.length && (
-          <p className="mut">ما فيش أيام سابقة بعد — ابدأ بعد أول حصة تخلص.</p>
+          <p className="mut">لا توجد أيام سابقة بعد. تبدأ بعد انتهاء أول حصة.</p>
         )}
         {pastRows.map((p) => {
           const open = openPast === p.date;

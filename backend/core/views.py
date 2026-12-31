@@ -63,6 +63,14 @@ def home_free_content(request):
         preview = row.get("bunny_video_id") or section_vids.get(row["id"], "")
         row["preview_bunny_id"] = preview
 
+    # Public visitors must not receive a direct video link or a Drive URL.
+    if not getattr(request.user, "is_authenticated", False):
+        for row in payload:
+            for key in ("bunny_video_id", "preview_bunny_id", "pdf_url"):
+                value = str(row.get(key) or "")
+                if "://" in value or "drive.google" in value or "docs.google" in value:
+                    row[key] = ""
+
     return Response(
         {
             "subjects": SubjectSerializer(subjects, many=True).data,
@@ -107,6 +115,15 @@ def video_token(request, bunny_id):
 
     user = request.user if request.user.is_authenticated else None
 
+    from core.access import student_subject_allowed, student_trial_expired_unpaid
+
+    if user is not None and lesson is not None and not student_subject_allowed(user, lesson.subject):
+        return Response({"detail": "غير مشمولة في خطتك"}, status=status.HTTP_403_FORBIDDEN)
+    if user is not None and student_trial_expired_unpaid(user):
+        return Response(
+            {"detail": "انتهى الأسبوع المجاني. صفحة الدفع ما زالت متاحة."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     allowed = is_free or user_has_full_content_access(user)
 
     if not allowed:

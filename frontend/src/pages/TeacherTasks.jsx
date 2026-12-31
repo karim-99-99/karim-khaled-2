@@ -50,7 +50,8 @@ export default function TeacherTasks() {
           : all.filter((s) => ids.map(String).includes(String(s.id)));
       setSubjects(filtered);
       if (!subjectId && filtered.length) {
-        setSearchParams({ subject: String(filtered[0].id) }, { replace: true });
+        const main = filtered.find((s) => String(s.id) === String(user?.taught_subject_id || user?.taught_subject));
+        setSearchParams({ subject: String((main || filtered[0]).id) }, { replace: true });
       }
     });
   }, [user]);

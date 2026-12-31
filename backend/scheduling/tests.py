@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from billing.models import Subscription
-from catalog.models import Subject
+from catalog.models import Lesson, Subject
 from groups.models import GroupStudent, GroupTeacher, StudyGroup
 from scheduling.models import Session, SessionAttendance, sync_session_statuses
 
@@ -257,6 +257,7 @@ class BBBJoinTests(TestCase):
         GroupStudent.objects.create(group=self.group, student=self.student)
         _gold(self.student)
         _gold(self.outsider)
+        self.lesson = Lesson.objects.create(subject=self.subject, title="درس", order_number=1)
         self.client = APIClient()
 
     def test_admin_create_assigns_meeting_id(self):
@@ -270,6 +271,7 @@ class BBBJoinTests(TestCase):
                 "group": self.group.id,
                 "start_time": start,
                 "duration_minutes": 60,
+                "lesson": self.lesson.id,
             },
             format="json",
         )

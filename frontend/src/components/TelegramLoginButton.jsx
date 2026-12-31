@@ -155,7 +155,7 @@ export default function TelegramLoginButton({ onSuccess, label = "تسجيل ع�
       )}
       {!enabled && (
         <p style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center", marginTop: 8 }}>
-          أضف مفاتيح تيليجرام في Render (TELEGRAM_BOT_TOKEN / CLIENT_SECRET)
+          التسجيل بتليجرام متوقف مؤقتًا
         </p>
       )}
       {error && <div className="error-text" style={{ marginTop: 8 }}>{error}</div>}

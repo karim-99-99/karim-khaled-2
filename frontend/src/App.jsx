@@ -5,6 +5,9 @@ import { RequireAuth, RequireGold, RequireRole } from "./components/Guards";
 
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const CompleteProfile = lazy(() => import("./pages/CompleteProfile"));
 const Register = lazy(() => import("./pages/Register"));
 const ActivateTrial = lazy(() => import("./pages/ActivateTrial"));
 const Courses = lazy(() => import("./pages/Courses"));
@@ -32,6 +35,11 @@ const TeacherStudents = lazy(() => import("./pages/TeacherStudents"));
 const StudentReports = lazy(() => import("./pages/StudentReports"));
 const RateClass = lazy(() => import("./pages/RateClass"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
+const AdminStudents = lazy(() => import("./pages/AdminStudents"));
+const AdminLessons = lazy(() => import("./pages/AdminLessons"));
+const AdminGroups = lazy(() => import("./pages/AdminGroups"));
+const AdminPayments = lazy(() => import("./pages/AdminPayments"));
+const AdminFollow = lazy(() => import("./pages/AdminFollow"));
 const QuestionEditor = lazy(() => import("./pages/QuestionEditor"));
 const Profile = lazy(() => import("./pages/Profile"));
 const TelegramCallback = lazy(() => import("./pages/TelegramCallback"));
@@ -54,8 +62,11 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/complete-profile" element={<RequireAuth allowIncomplete><CompleteProfile /></RequireAuth>} />
           <Route path="/register" element={<Register />} />
-          <Route path="/activate" element={<RequireAuth><ActivateTrial /></RequireAuth>} />
+          <Route path="/activate" element={<ActivateTrial />} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
           <Route path="/auth/telegram/callback" element={<TelegramCallback />} />
 
@@ -99,7 +110,15 @@ export default function App() {
           <Route path="/teacher/questions" element={<RequireRole roles={["teacher", "admin"]}><QuestionEditor /></RequireRole>} />
           <Route path="/teacher/schedule" element={<RequireRole roles={["teacher", "admin"]}><TeacherSchedule /></RequireRole>} />
           <Route path="/teacher/availability" element={<RequireRole roles={["teacher", "admin"]}><TeacherAvailability /></RequireRole>} />
-          <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
+          <Route path="/admin" element={<RequireRole roles={["admin"]}><Navigate to="/admin/students" replace /></RequireRole>} />
+          <Route path="/admin/students" element={<RequireRole roles={["admin"]}><AdminStudents /></RequireRole>} />
+          <Route path="/admin/students/:studentId" element={<RequireRole roles={["admin"]}><AdminStudents /></RequireRole>} />
+          <Route path="/admin/panel" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
+          <Route path="/admin/lessons" element={<RequireRole roles={["admin"]}><AdminLessons /></RequireRole>} />
+          <Route path="/admin/groups" element={<RequireRole roles={["admin"]}><AdminGroups /></RequireRole>} />
+          <Route path="/admin/groups/:groupId" element={<RequireRole roles={["admin"]}><AdminGroups /></RequireRole>} />
+          <Route path="/admin/payments" element={<RequireRole roles={["admin"]}><AdminPayments /></RequireRole>} />
+          <Route path="/admin/follow" element={<RequireRole roles={["admin"]}><AdminFollow /></RequireRole>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

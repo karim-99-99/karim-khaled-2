@@ -6,19 +6,19 @@ import { resolveSubjectKey, subjectClass } from "../theme/subjects";
 import "../styles/teacher-availability.css";
 
 const ROW_H = 44;
-const GRID_START = 12; // 12:00
-const GRID_END = 23; // 23:00
+const GRID_START = 9; // 09:00
+const GRID_END = 24; // 24:00
 const ROWS = GRID_END - GRID_START; // 11
 
 /** Display order: Sat → Fri */
 const DAY_COLS = [
-  { weekday: 5, label: "السبت", window: "12 م – 11 م", openFrom: 12 },
-  { weekday: 6, label: "الأحد", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 0, label: "الاثنين", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 1, label: "الثلاثاء", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 2, label: "الأربعاء", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 3, label: "الخميس", window: "4 م – 11 م", openFrom: 16 },
-  { weekday: 4, label: "الجمعة", window: "12 م – 11 م", openFrom: 12 },
+  { weekday: 5, label: "السبت", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 6, label: "الأحد", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 0, label: "الاثنين", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 1, label: "الثلاثاء", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 2, label: "الأربعاء", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 3, label: "الخميس", window: "9 ص – 12 ص", openFrom: 9 },
+  { weekday: 4, label: "الجمعة", window: "9 ص – 12 ص", openFrom: 9 },
 ];
 
 const DAY_NAME = {
@@ -111,12 +111,12 @@ function normalizeSlots(slots) {
   return out;
 }
 
-function openFromFor(weekday) {
-  return weekday === 4 || weekday === 5 ? 12 : 16;
+function openFromFor() {
+  return 9;
 }
 
 function clampHour(weekday, hour) {
-  const open = openFromFor(weekday);
+  const open = openFromFor();
   return Math.min(GRID_END, Math.max(open, hour));
 }
 
@@ -162,6 +162,10 @@ export default function TeacherAvailability() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [period, setPeriod] = useState({ weekday: 5, start_time: "16:00", end_time: "18:00" });
+  const [savedKey, setSavedKey] = useState("");
   const dragRef = useRef(null);
   const [draft, setDraft] = useState(null);
 
@@ -172,6 +176,7 @@ export default function TeacherAvailability() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadFailed(false);
     client
       .get("/teacher/availability/", { params: { week: isoDate(week) } })
       .then((res) => {
@@ -182,7 +187,9 @@ export default function TeacherAvailability() {
           start_time: String(s.start_time).slice(0, 5),
           end_time: String(s.end_time).slice(0, 5),
         }));
-        setSlots(normalizeSlots(rows).map((s) => ({ ...s, id: uid() })));
+        const loaded = normalizeSlots(rows).map((s) => ({ ...s, id: uid() }));
+        setSlots(loaded);
+        setSavedKey(JSON.stringify(loaded.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time }))));
         setClosed(
           (res.data?.closed || []).map((s) => ({
             weekday: Number(s.weekday),
@@ -193,8 +200,8 @@ export default function TeacherAvailability() {
       })
       .catch(() => {
         if (!cancelled) {
-          setSlots([]);
-          setClosed([]);
+          setLoadFailed(true);
+          setErr("تعذّر تحميل مواعيدك");
         }
       })
       .finally(() => {
@@ -203,10 +210,26 @@ export default function TeacherAvailability() {
     return () => {
       cancelled = true;
     };
-  }, [week]);
+  }, [week, reloadKey]);
 
   const badSlots = useMemo(() => slots.filter(isBad), [slots]);
-  const canSave = badSlots.length === 0 && !busy;
+  const canSave = badSlots.length === 0 && !busy && !loading && !loadFailed;
+  const dirty = savedKey !== "" && JSON.stringify(slots.map(({ weekday, start_time, end_time }) => ({ weekday, start_time, end_time }))) !== savedKey;
+
+  function changeWeek(next) {
+    if (dirty && !window.confirm("عندك تعديلات لم تُحفظ")) return;
+    setWeek(next);
+  }
+
+  useEffect(() => {
+    const onLeave = (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
   const totalHours = useMemo(
     () => slots.reduce((sum, s) => sum + Math.max(0, hoursOf(s)), 0),
     [slots],
@@ -227,10 +250,28 @@ export default function TeacherAvailability() {
     return GRID_START + Math.max(0, Math.min(ROWS - 1, row));
   }
 
+  function hourLocked(weekday, hour) {
+    return closed.some(
+      (row) =>
+        Number(row.weekday) === weekday &&
+        Number(String(row.start_time).slice(0, 2)) <= hour &&
+        Number(String(row.end_time).slice(0, 2)) > hour,
+    );
+  }
+
   function onColDown(e, weekday) {
     if (e.target.closest(".slot")) return;
     const col = e.currentTarget;
-    const h0 = clampHour(weekday, hourFromY(e.clientY, col));
+    const rawHour = hourFromY(e.clientY, col);
+    if (hourLocked(weekday, rawHour)) {
+      setErr("مقفول، من الإدارة");
+      return;
+    }
+    const h0 = clampHour(weekday, rawHour);
+    if (hourLocked(weekday, h0)) {
+      setErr("مقفول، من الإدارة");
+      return;
+    }
     dragRef.current = { mode: "create", weekday, a: h0, b: h0 + 1, col };
     setDraft({ weekday, start: h0, end: h0 + 1 });
     e.preventDefault();
@@ -342,6 +383,11 @@ export default function TeacherAvailability() {
           end_time: String(s.end_time).slice(0, 5),
         })),
       );
+      setSavedKey(JSON.stringify(rows.map((s) => ({
+        weekday: Number(s.weekday),
+        start_time: String(s.start_time).slice(0, 5),
+        end_time: String(s.end_time).slice(0, 5),
+      }))));
       if (data?.warning) setErr(data.warning);
       else setMsg("تم حفظ مواعيدك المتاحة ✓");
     } catch (e) {
@@ -419,30 +465,94 @@ export default function TeacherAvailability() {
         >
           نسخ مواعيد الأسبوع الماضي
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, -7))}>
-          الأسبوع السابق
-        </button>
-        <strong>
-          {isoDate(week)} — {isoDate(addDays(week, 6))}
-        </strong>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeek((w) => addDays(w, 7))}>
-          الأسبوع التالي
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWeek(saturdayOf(new Date()))}>
+        <div className="week-nav">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => changeWeek(addDays(week, -7))}>
+            الأسبوع السابق
+          </button>
+          <strong>
+            {isoDate(week)} — {isoDate(addDays(week, 6))}
+          </strong>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => changeWeek(addDays(week, 7))}>
+            الأسبوع التالي
+          </button>
+        </div>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => changeWeek(saturdayOf(new Date()))}>
           هذا الأسبوع
         </button>
       </div>
       {closed.length > 0 && (
         <div className="banner" style={{ marginBottom: 12 }}>
-          الإدارة أغلقت {closed.length} وقتًا في هذا الأسبوع. لا تُجدول حصص داخلها.
+          الإدارة أغلقت:{" "}
+          {closed
+            .map((row) => `${DAY_NAME[row.weekday] || ""} ${row.start_time}–${row.end_time}`)
+            .join("، ")}
+          . لا تُجدول حصص داخلها.
         </div>
       )}
 
       {msg && <div className="banner-ok">{msg}</div>}
       {err && <div className="banner-err">{err}</div>}
+      {loadFailed && (
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReloadKey((n) => n + 1)}>
+          إعادة المحاولة
+        </button>
+      )}
       {loading && <div className="spinner">جاري التحميل…</div>}
 
-      {!loading && (
+      {!loading && !loadFailed && (
+        <div className="card" style={{ padding: 16, marginBottom: 14 }}>
+          <h2 style={{ fontSize: 18, marginTop: 0 }}>إضافة فترة</h2>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+            <label>
+              اليوم
+              <select
+                value={period.weekday}
+                onChange={(e) => setPeriod({ ...period, weekday: Number(e.target.value) })}
+              >
+                {DAY_COLS.map((d) => (
+                  <option key={d.weekday} value={d.weekday}>{d.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              من الساعة
+              <input type="time" value={period.start_time} onChange={(e) => setPeriod({ ...period, start_time: e.target.value })} />
+            </label>
+            <label>
+              لحد الساعة
+              <input type="time" value={period.end_time} onChange={(e) => setPeriod({ ...period, end_time: e.target.value })} />
+            </label>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setSlots((prev) =>
+                  normalizeSlots([
+                    ...prev,
+                    { id: uid(), weekday: period.weekday, start_time: period.start_time, end_time: period.end_time },
+                  ]).map((s) => ({ ...s, id: s.id || uid() })),
+                );
+              }}
+            >
+              إضافة فترة
+            </button>
+          </div>
+          <ul style={{ marginTop: 12 }}>
+            {slots.map((s) => (
+              <li key={s.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
+                <span>
+                  {(DAY_COLS.find((d) => d.weekday === s.weekday) || {}).label} {s.start_time} – {s.end_time}
+                </span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSlots((prev) => prev.filter((row) => row.id !== s.id))}>
+                  حذف
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!loading && !loadFailed && (
         <div className="lay">
           <div className="card">
             <div className="card-h">
@@ -454,10 +564,10 @@ export default function TeacherAvailability() {
                 📌 كل فترة لا تقل عن <b>ساعتين متتاليتين</b>
               </span>
               <span>
-                📅 الجمعة والسبت: <b>12 م – 11 م</b>
+                📅 الجمعة والسبت: <b>9 ص – 12 ص</b>
               </span>
               <span>
-                📅 باقي الأيام: <b>4 م – 11 م</b>
+                📅 كل الأيام: <b>9 ص – 12 ص</b> · الأفضل من 4 م إلى 11 م
               </span>
             </div>
 
@@ -484,9 +594,22 @@ export default function TeacherAvailability() {
                       className="col"
                       onPointerDown={(e) => onColDown(e, d.weekday)}
                     >
-                      {Array.from({ length: ROWS }, (_, i) => (
-                        <i key={i} />
-                      ))}
+                      {Array.from({ length: ROWS }, (_, i) => {
+                        const hour = GRID_START + i;
+                        const locked = closed.some(
+                          (row) =>
+                            Number(row.weekday) === d.weekday &&
+                            Number(String(row.start_time).slice(0, 2)) <= hour &&
+                            Number(String(row.end_time).slice(0, 2)) > hour,
+                        );
+                        return (
+                          <i
+                            key={i}
+                            title={locked ? "مقفول، من الإدارة" : hour >= 16 && hour < 23 ? "الأفضل" : ""}
+                            style={locked ? { background: "#d1d5db" } : hour >= 16 && hour < 23 ? { background: "rgba(22,163,74,0.12)" } : undefined}
+                          />
+                        );
+                      })}
                       {offH > 0 && (
                         <div
                           className="off"

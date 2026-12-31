@@ -10,6 +10,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -27,15 +28,13 @@ export default function Login() {
       navigate(postAuthPath(u));
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      const arabicDetail =
-        typeof detail === "string" && /[\u0600-\u06FF]/.test(detail) ? detail : "";
-      const contentType = String(err?.response?.headers?.["content-type"] || "");
-      if (!err?.response || !contentType.includes("application/json")) {
-        setError("تعذّر الاتصال بالسيرفر. انتظر قليلاً ثم أعد المحاولة.");
-      } else if (arabicDetail) {
-        setError(arabicDetail);
+      const status = err?.response?.status;
+      if (status === 401) {
+        setError("كلمة المرور غير صحيحة");
+      } else if (typeof detail === "string" && detail.includes("إيقاف")) {
+        setError(detail);
       } else {
-        setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
+        setError("الموقع مشغول الآن، جرّب بعد دقيقة");
       }
     } finally {
       setBusy(false);
@@ -60,10 +59,12 @@ export default function Login() {
 
         <form onSubmit={submit}>
           <div className="form-group">
-            <label>البريد الإلكتروني</label>
+            <label htmlFor="login-email">البريد الإلكتروني</label>
             <input
+              id="login-email"
               className="form-control"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoCapitalize="none"
@@ -73,20 +74,29 @@ export default function Login() {
             />
           </div>
           <div className="form-group">
-            <label>كلمة المرور</label>
+            <label htmlFor="login-password">كلمة المرور</label>
             <input
+              id="login-password"
               className="form-control"
-              type="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPassword((v) => !v)}>
+              {showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+            </button>
           </div>
           {error && <div className="error-text">{error}</div>}
           <button className="btn btn-primary btn-block" disabled={busy}>
             {busy ? "…" : "تسجيل الدخول بالبريد"}
           </button>
         </form>
+
+        <p className="auth-foot">
+          <Link to="/forgot-password">نسيت كلمة المرور؟</Link>
+        </p>
 
         <p className="auth-foot">
           ليس لديك حساب؟{" "}

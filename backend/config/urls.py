@@ -13,6 +13,17 @@ from accounts.telegram_views import (
     telegram_start,
     telegram_status,
 )
+from accounts.complete_profile import complete_profile
+from accounts.impersonation import admin_enter_user, admin_trial_student, admin_trial_student_clear
+from accounts.accounting_key import (
+    accounting_groups,
+    accounting_payments,
+    accounting_students,
+    accounting_subscriptions,
+    admin_accounting_key,
+    admin_accounting_key_revoke,
+)
+from accounts.password_reset import confirm_password_reset, request_password_reset
 from accounts.views import (
     LoginView,
     MeView,
@@ -27,6 +38,11 @@ from accounts.views import (
     set_user_password,
     set_user_role,
     teacher_list,
+)
+from accounts.admin_students import (
+    admin_student_assign,
+    admin_student_detail,
+    admin_student_list,
 )
 from assessments.practice_views import (
     CollectionCompletionView,
@@ -75,11 +91,23 @@ from billing.views import (
     request_my_free_trial,
     stripe_webhook,
     subscription_plans,
+    payment_status,
+)
+from billing.admin_billing import (
+    admin_billing_students,
+    admin_cancel_diamond,
+    admin_payment_plan,
+    admin_postpone,
+    admin_record_payment,
+    admin_send_diamond,
+    admin_undo_payment,
+    cancel_my_diamond,
 )
 from catalog.views import (
     LessonSectionViewSet,
     LessonViewSet,
     SubjectViewSet,
+    admin_lesson_board,
     admin_lesson_unlocks,
 )
 from core.views import (
@@ -94,6 +122,13 @@ from core.views import (
     video_token,
 )
 from groups.views import AdminGroupViewSet, TeacherGroupViewSet
+from scheduling.lock_views import admin_schedule_locks
+from scheduling.follow import (
+    admin_follow_detail,
+    admin_follow_list,
+    admin_follow_remind,
+    admin_follow_student,
+)
 from scheduling.views import (
     SessionViewSet,
     admin_closed_windows,
@@ -129,6 +164,9 @@ api_patterns = [
     path("auth/refresh/", RefreshView.as_view()),
     path("auth/me/", MeView.as_view()),
     path("auth/change-password/", change_password),
+    path("auth/complete-profile/", complete_profile),
+    path("auth/password-reset/", request_password_reset),
+    path("auth/password-reset/confirm/", confirm_password_reset),
     path("auth/telegram/status/", telegram_status),
     path("auth/telegram/start/", telegram_start),
     path("auth/telegram/begin/", telegram_begin),
@@ -155,14 +193,31 @@ api_patterns = [
     path("videos/<str:bunny_id>/token/", video_token),
     # Admin user management
     path("admin/accounts/", admin_accounts),
+    path("admin/students/", admin_student_list),
+    path("admin/students/assign/", admin_student_assign),
+    path("admin/students/<int:user_id>/", admin_student_detail),
     path("admin/available-students/", available_students),
     path("admin/teachers/", teacher_list),
     path("admin/users/<int:user_id>/set-active/", set_user_active),
     path("admin/users/<int:user_id>/set-role/", set_user_role),
     path("admin/users/<int:user_id>/set-subject/", set_teacher_subject),
     path("admin/users/<int:user_id>/set-password/", set_user_password),
+    path("admin/users/<int:user_id>/enter/", admin_enter_user),
+    path("admin/trial-student/", admin_trial_student),
+    path("admin/trial-student/clear/", admin_trial_student_clear),
+    path("admin/accounting-key/", admin_accounting_key),
+    path("admin/accounting-key/revoke/", admin_accounting_key_revoke),
+    path("accounting/students/", accounting_students),
+    path("accounting/subscriptions/", accounting_subscriptions),
+    path("accounting/payments/", accounting_payments),
+    path("accounting/groups/", accounting_groups),
     path("admin/users/<int:user_id>/delete/", delete_user),
     path("admin/lesson-unlocks/", admin_lesson_unlocks),
+    path("admin/lesson-board/", admin_lesson_board),
+    path("admin/follow/", admin_follow_list),
+    path("admin/follow/<int:session_id>/", admin_follow_detail),
+    path("admin/follow/<int:session_id>/remind/", admin_follow_remind),
+    path("admin/follow/students/<int:student_id>/", admin_follow_student),
     path("admin/users/<int:user_id>/grant-subscription/", admin_grant_subscription),
     path("admin/users/<int:user_id>/activate-trial/", admin_activate_trial),
     path("admin/users/<int:user_id>/cancel-trial/", admin_cancel_trial),
@@ -215,10 +270,20 @@ api_patterns = [
     path("subscription/trial/request/", request_my_free_trial),
     path("subscription/installments/open/", open_my_installment),
     path("subscription/offers/open/", open_my_offer),
+    path("subscription/payment-status/", payment_status),
+    path("subscription/diamond/cancel/", cancel_my_diamond),
+    path("admin/payment-plan/", admin_payment_plan),
+    path("admin/billing/students/", admin_billing_students),
+    path("admin/payments/<int:payment_id>/undo/", admin_undo_payment),
+    path("admin/users/<int:user_id>/billing/diamond/", admin_send_diamond),
+    path("admin/users/<int:user_id>/billing/diamond/cancel/", admin_cancel_diamond),
+    path("admin/users/<int:user_id>/billing/record-payment/", admin_record_payment),
+    path("admin/users/<int:user_id>/billing/postpone/", admin_postpone),
     # Teacher scheduling helpers
     path("teacher/assignments/", teacher_assignments),
     path("teacher/availability/", teacher_availability),
     path("admin/closed-windows/", admin_closed_windows),
+    path("admin/schedule-locks/", admin_schedule_locks),
     path("teacher/home/", teacher_home),
     path("teacher/classes/", teacher_classes),
     path(

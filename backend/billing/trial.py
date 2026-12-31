@@ -48,6 +48,38 @@ def _riyadh_day_end_exclusive_utc(day: date_cls) -> datetime:
     )
 
 
+SUBJECT_LABELS = {
+    "math": "رياضيات",
+    "physics": "فيزياء",
+    "chemistry": "كيمياء",
+    "biology": "أحياء",
+}
+
+
+def diamond_offer_payload(user):
+    from billing.models import DiamondOffer
+
+    offer = (
+        DiamondOffer.objects.filter(student=user, status=DiamondOffer.Status.SENT)
+        .order_by("-id")
+        .first()
+    )
+    if offer is None:
+        return None
+    amounts = [str(a) for a in (offer.installment_amounts or [])]
+    subjects = list(offer.subjects or [])
+    return {
+        "id": offer.id,
+        "subjects": subjects,
+        "subject_labels": [SUBJECT_LABELS.get(key, key) for key in subjects],
+        "price": str(offer.list_price),
+        "full_price": str(offer.full_price),
+        "installments": amounts,
+        "first_installment": amounts[0] if amounts else None,
+        "credit": str(offer.credit_amount),
+    }
+
+
 def billing_payload(user) -> dict | None:
     """Safe public/admin summary of a student's billing profile."""
     if user is None or not getattr(user, "is_student", False):
@@ -84,6 +116,7 @@ def billing_payload(user) -> dict | None:
             "content_unlock_frozen": False,
             "installments": [],
             "offers": offers_payload(user),
+            "diamond_offer": diamond_offer_payload(user),
             "pay_url": "",
             "next_installment": None,
             "telegram_text": TRIAL_TELEGRAM_TEXT,
@@ -167,6 +200,7 @@ def billing_payload(user) -> dict | None:
         else None,
         "installments": installments,
         "offers": offers_payload(user),
+        "diamond_offer": diamond_offer_payload(user),
         "pay_url": (open_pay or next_due or {}).get("hosted_invoice_url") or "",
         "next_installment": next_due,
         "telegram_text": TRIAL_TELEGRAM_TEXT,
@@ -207,7 +241,16 @@ def _latest_trial_subscription(student) -> Subscription | None:
         .order_by("-id")
         .first()
     )
-    return pay.subscription if pay else None
+    if pay and pay.subscription_id:
+        return pay.subscription
+    profile = StudentBillingProfile.objects.filter(student=student).first()
+    if not profile or not profile.trial_started_at:
+        return None
+    return (
+        student.subscriptions.filter(plan=Subscription.Plan.GOLD)
+        .order_by("-id")
+        .first()
+    )
 
 
 @transaction.atomic
@@ -270,15 +313,26 @@ def cancel_free_trial(*, student, actor) -> StudentBillingProfile:
     profile.trial_ends_at = now
     profile.save(update_fields=["trial_ends_at", "updated_at"])
 
-    trial_sub_ids = Payment.objects.filter(
+    trial_sub_ids = list(
+        Payment.objects.filter(
+            student=student,
+            method=Payment.Method.TRIAL,
+            status=Payment.Status.SUCCESS,
+        ).values_list("subscription_id", flat=True)
+    )
+    trial_sub = _latest_trial_subscription(student)
+    if trial_sub is not None:
+        trial_sub_ids.append(trial_sub.id)
+    paid = Payment.objects.filter(
         student=student,
-        method=Payment.Method.TRIAL,
         status=Payment.Status.SUCCESS,
-    ).values_list("subscription_id", flat=True)
-    for sub in Subscription.objects.filter(id__in=trial_sub_ids, end_date__gte=today):
-        # End access today (is_active uses end_date >= today).
-        sub.end_date = today - timedelta(days=1)
-        sub.save(update_fields=["end_date"])
+        voided_at__isnull=True,
+    ).exclude(method=Payment.Method.TRIAL).exclude(amount=0)
+    if not paid.exists():
+        for sub in Subscription.objects.filter(id__in=trial_sub_ids, end_date__gte=today):
+            # End access today (is_active uses end_date >= today).
+            sub.end_date = today - timedelta(days=1)
+            sub.save(update_fields=["end_date"])
 
     AdminAuditLog.objects.create(
         actor=actor,
@@ -417,16 +471,6 @@ def activate_free_trial(
             plan=Subscription.Plan.GOLD,
             start_date=min(today, start) if not keep_chosen_end else start,
             end_date=end,
-        )
-        Payment.objects.create(
-            subscription=sub,
-            student=student,
-            plan=Subscription.Plan.GOLD,
-            method=Payment.Method.TRIAL,
-            amount=0,
-            status=Payment.Status.SUCCESS,
-            gateway_reference=gateway_reference or "ADMIN-TRIAL",
-            paid_at=now,
         )
         action = "activate_free_trial"
     if not student.is_active:

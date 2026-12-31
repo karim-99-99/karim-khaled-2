@@ -27,14 +27,15 @@ export default function Register() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     first_name: "",
+    middle_name: "",
     last_name: "",
     phone: "",
     guardian_phone: "",
     region: "",
     city: "",
     school_name: "",
-    school_type: "government",
-    gender: "male",
+    school_type: "",
+    gender: "",
     email: "",
     password: "",
   });
@@ -66,12 +67,27 @@ export default function Register() {
       setErrors({ school_name: "اسم المدرسة مطلوب" });
       return;
     }
+    if (!form.school_type) {
+      setErrors({ school_type: "اختر نوع المدرسة" });
+      return;
+    }
+    if (!form.gender) {
+      setErrors({ gender: "اختر الجنس" });
+      return;
+    }
+    const phoneDigits = form.phone.replace(/\D/g, "");
+    const localPhone = phoneDigits.startsWith("966") ? phoneDigits.slice(3) : phoneDigits.replace(/^0/, "");
+    if (!/^5\d{8}$/.test(localPhone)) {
+      setErrors({ phone: "رقم الجوال لازم يكون 9 أرقام ويبدأ بـ 5" });
+      return;
+    }
     setBusy(true);
     try {
       const payload = {
         first_name: form.first_name,
+        middle_name: form.middle_name,
         last_name: form.last_name,
-        full_name: `${form.first_name} ${form.last_name}`.trim(),
+        full_name: `${form.first_name} ${form.middle_name} ${form.last_name}`.trim(),
         phone: form.phone,
         guardian_phone: form.guardian_phone || "",
         region: form.region,
@@ -117,7 +133,7 @@ export default function Register() {
         <div className="auth-panel card form-card">
           <h2>تم إنشاء حسابك ✓</h2>
           <p className="auth-sub">
-            سجّل الدخول. الأسبوع المجاني يبدأ مع إنشاء الحساب، ويظهر لك أول درس من كل مادة.
+            سجّل الدخول. بعدها فعّل أسبوعك المجاني.
           </p>
           <button type="button" className="btn btn-primary btn-block" onClick={() => navigate("/activate")}>
             تسجيل الدخول ومتابعة الاشتراك
@@ -165,6 +181,15 @@ export default function Register() {
               />
             </div>
             <div className="form-group">
+              <label>الاسم الأوسط *</label>
+              <input
+                className="form-control"
+                value={form.middle_name}
+                onChange={(e) => set("middle_name", e.target.value)}
+                required
+              />
+            </div>
+            <div className="form-group">
               <label>اسم العائلة *</label>
               <input
                 className="form-control"
@@ -176,13 +201,17 @@ export default function Register() {
           </div>
 
           <div className="form-group">
-            <label>رقم الجوال *</label>
+            <label htmlFor="reg-phone">رقم الجوال *</label>
             <div className="phone-row">
               <span className="phone-cc" dir="ltr">
                 +966
               </span>
               <input
+                id="reg-phone"
                 className="form-control"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
                 value={form.phone}
                 onChange={(e) => set("phone", e.target.value)}
                 placeholder="5X XXX XXXX"
@@ -279,6 +308,7 @@ export default function Register() {
             {errors.school_type && (
               <div className="error-text">{errors.school_type}</div>
             )}
+            {errors.gender && <div className="error-text">{errors.gender}</div>}
           </div>
 
           <div className="form-group">

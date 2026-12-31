@@ -77,12 +77,18 @@ export function AuthProvider({ children }) {
   const login = useCallback(
     async (email, password) => {
       try {
-        const { data } = await client.post("/auth/login/", { email, password });
+        const { data } = await client.post("/auth/login/", {
+          email: String(email || "").trim().toLowerCase(),
+          password,
+        });
         return acceptTokens(data);
       } catch (err) {
         // A dropped mobile connection has no HTTP response. Retry once.
         if (err?.response) throw err;
-        const { data } = await client.post("/auth/login/", { email, password });
+        const { data } = await client.post("/auth/login/", {
+          email: String(email || "").trim().toLowerCase(),
+          password,
+        });
         return acceptTokens(data);
       }
     },
@@ -108,10 +114,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem("refresh");
     localStorage.removeItem("user");
     try {
-      sessionStorage.removeItem("zad_sessions_cache_v1");
-      Object.keys(sessionStorage)
-        .filter((k) => k.startsWith("zad_sessions_cache_v1_"))
-        .forEach((k) => sessionStorage.removeItem(k));
+      sessionStorage.clear();
     } catch {
       /* ignore */
     }

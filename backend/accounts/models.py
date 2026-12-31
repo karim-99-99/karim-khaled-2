@@ -11,7 +11,7 @@ class UserManager(BaseUserManager):
     def _create_user(self, email, password, **extra):
         if not email:
             raise ValueError("Email is required")
-        email = self.normalize_email(email)
+        email = self.normalize_email(email).strip().lower()
         user = self.model(email=email, **extra)
         user.set_password(password)
         user.save(using=self._db)
@@ -30,7 +30,8 @@ class UserManager(BaseUserManager):
         return self._create_user(email, password, **extra)
 
     def get_by_natural_key(self, username):
-        # Login must ignore email case. Phones often capitalize the first letter.
+        # Login must ignore email case and surrounding spaces.
+        username = (username or "").strip()
         return self.get(**{f"{self.model.USERNAME_FIELD}__iexact": username})
 
 
@@ -59,6 +60,7 @@ class User(AbstractUser):
     )
     gender = models.CharField(max_length=10, choices=Gender.choices, blank=True)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.STUDENT)
+    is_test_student = models.BooleanField(default=False)
     class SchoolType(models.TextChoices):
         GOVERNMENT = "government", "حكومية"
         PRIVATE = "private", "أهلية"
@@ -93,6 +95,7 @@ class User(AbstractUser):
         blank=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
     # Required #8: each login bumps this; JWTs carry the epoch and old ones fail.
     auth_epoch = models.PositiveIntegerField(
         default=0,
@@ -119,6 +122,37 @@ class User(AbstractUser):
     def is_student(self):
         return self.role == self.Role.STUDENT
 
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
+
+    @property
+    def profile_complete(self):
+        if not self.is_student:
+            return True
+        name_parts = [part for part in (self.full_name or "").split() if part]
+        if len(name_parts) < 3:
+            return False
+        # Email signup already collects these fields. Telegram signup does not.
+        if not self.telegram_id:
+            return True
+        required = (
+            len(name_parts) >= 2
+            and bool((self.phone or "").strip())
+            and bool((self.region or "").strip())
+            and bool((self.city or "").strip())
+            and bool((self.school_name or "").strip())
+            and self.school_type in {self.SchoolType.GOVERNMENT, self.SchoolType.PRIVATE}
+            and self.gender in {self.Gender.MALE, self.Gender.FEMALE}
+        )
+        if not required:
+            return False
+        # Telegram signup does not collect the profile or the terms agreement.
+        if self.telegram_id and not self.terms_accepted_at:
+            return False
+        return True
+
     def _cached_active_subs(self):
         """Use prefetch `to_attr='_active_subs'` or prefetched subscriptions cache."""
         cached = getattr(self, "_active_subs", None)
@@ -134,6 +168,8 @@ class User(AbstractUser):
 
     @property
     def has_active_subscription(self):
+        if getattr(self, "is_test_student", False):
+            return True
         if hasattr(self, "_has_active_sub_cached"):
             return self._has_active_sub_cached
         cached = self._cached_active_subs()
@@ -159,6 +195,19 @@ class User(AbstractUser):
             .first()
         )
         return self._active_subscription_cached
+
+
+class PasswordResetChallenge(models.Model):
+    """One-time reset code for a student who is signed out."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_resets")
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "expires_at"])]
 
 
 class TelegramOAuthState(models.Model):
@@ -263,4 +312,23 @@ class ParentReport(models.Model):
 
     def __str__(self):
         return f"{self.report_type} student={self.student_id} ({self.status})"
+
+
+class AccountingReadKey(models.Model):
+    """Hashed read-only key for the accounting system. The raw key is shown once."""
+
+    prefix = models.CharField(max_length=12)
+    key_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="accounting_keys",
+    )
+
+    class Meta:
+        ordering = ["-id"]
 

@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from catalog.models import Subject
+from catalog.models import Lesson, Subject
 from groups.models import GroupTeacher, StudyGroup
 from scheduling.models import AdminClosedWindow, TeacherAvailability
 from scheduling.weeks import saturday_of
@@ -39,6 +39,7 @@ class AvailabilityGuardTests(TestCase):
         GroupTeacher.objects.create(
             group=self.g, teacher=self.teacher, subject=self.bio
         )
+        self.lesson = Lesson.objects.create(subject=self.bio, title="درس", order_number=1)
 
     def _sunday_at(self, hour, minute=0):
         # Next Sunday at hour:minute Asia/Riyadh
@@ -62,6 +63,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 120,
+                "lesson": self.lesson.id,
             },
             format="json",
         )
@@ -93,6 +95,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 120,
+                "lesson": self.lesson.id,
             },
             format="json",
         )
@@ -112,6 +115,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 120,
+                "lesson": self.lesson.id,
             },
             format="json",
         )
@@ -132,6 +136,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 120,
+                "lesson": self.lesson.id,
             },
             format="json",
         )
@@ -159,6 +164,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 120,
+                "lesson": self.lesson.id,
             },
             format="json",
         )
@@ -181,6 +187,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 60,
+                "lesson": self.lesson.id,
                 "status": "scheduled",
             },
             format="json",
@@ -212,6 +219,7 @@ class AvailabilityGuardTests(TestCase):
                 "teacher": self.teacher.id,
                 "start_time": start.isoformat(),
                 "duration_minutes": 60,
+                "lesson": self.lesson.id,
             },
             format="json",
         )

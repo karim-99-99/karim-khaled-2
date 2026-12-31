@@ -1,12 +1,18 @@
-﻿import { Link } from "react-router-dom";
-import { useAuth } from "../../auth/AuthContext";
-import { whatsappHref } from "../../legal/business";
+﻿import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { telegramHref } from "../../legal/business";
+import { fetchPlans } from "../../utils/plans";
 import "../../styles/pricing-exact.css";
 
 export default function Pricing() {
-  const { user } = useAuth();
-  const ctaTo = user ? "/subscription" : "/register";
-  const wa = whatsappHref("مرحبا، أحتاج باقة مخصصة مع مرام");
+  const ctaTo = "/activate";
+  const [gold, setGold] = useState(null);
+  useEffect(() => {
+    fetchPlans()
+      .then((data) => setGold((data.plans || []).find((p) => p.id === "gold") || null))
+      .catch(() => setGold(null));
+  }, []);
+  const wa = telegramHref("مرحبا، أحتاج باقة مخصصة مع مرام");
 
   return (
     <div className="pricing-exact">
@@ -47,12 +53,13 @@ export default function Pricing() {
             <span className="save">وفّر 510 ريال</span>
           </div>
           <div className="price">
-            <strong>990</strong>
+            <strong>{gold?.full_price || gold?.price || "—"}</strong>
             <span>ريال</span>
             <s>1500 ريال</s>
           </div>
           <div className="inst">
-            💳 أو قسّطها على <b>3 دفعات</b> × <b>330 ريال</b>
+            💳 أو قسّطها على <b>{gold?.installment_count || "—"} دفعات</b> × <b>{gold?.installment_amount || "—"} ريال</b>
+            <div>خصم {gold?.discount_percent || 5}% عند الدفع مرة واحدة</div>
           </div>
           <div className="per" style={{ marginTop: 10 }}>
             📅 صالحة حتى نهاية اختبار التحصيلي — الفترة الثانية
@@ -108,8 +115,8 @@ export default function Pricing() {
           </div>
         </div>
         <a className="cbtn" href={wa} target="_blank" rel="noreferrer">
-          <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: 22, height: 22 }}>
-            <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1.1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2z" />
+          <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: 22, height: 22 }} aria-hidden="true">
+            <path d="M11.94 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm4.96 7.22c.1 0 .47.03.66.14a.5.5 0 0 1 .17.33c.02.09.01.31-.02.47-.18 1.9-.96 6.5-1.36 8.63-.17.9-.5 1.2-.82 1.23-.7.06-1.22-.46-1.9-.9-1.06-.7-1.65-1.13-2.68-1.8-1.18-.78-.42-1.21.26-1.91.18-.18 3.25-2.98 3.3-3.23.01-.03.01-.15-.06-.21s-.17-.04-.25-.02c-.1.02-1.79 1.14-5.06 3.35-.48.33-.91.49-1.3.48-.43-.01-1.25-.24-1.87-.44-.75-.24-1.35-.37-1.3-.79.03-.22.32-.44.89-.67 3.5-1.52 5.83-2.53 7-3.01 3.33-1.39 4.03-1.63 4.48-1.64z" />
           </svg>
           تواصل معنا
         </a>
