@@ -70,6 +70,18 @@ class TelegramStartTests(TestCase):
         self.assertTrue(qs["code_challenge"][0])
         self.assertTrue(TelegramOAuthState.objects.filter(state=data["state"]).exists())
 
+    def test_start_purges_expired_oauth_states(self):
+        TelegramOAuthState.objects.create(
+            state="expired-state",
+            code_verifier="verifier",
+            redirect_uri="http://localhost:5173/auth/telegram/callback",
+            expires_at=timezone.now() - timedelta(minutes=1),
+        )
+        start_telegram_oauth("http://localhost:5173/auth/telegram/callback")
+        self.assertFalse(
+            TelegramOAuthState.objects.filter(state="expired-state").exists()
+        )
+
     def test_start_rejects_unknown_redirect(self):
         with self.assertRaises(ValueError) as ctx:
             start_telegram_oauth("https://evil.example/callback")
